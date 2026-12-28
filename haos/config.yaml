@@ -1,5 +1,5 @@
 name: "Wyoming Cohere Transcribe"
-version: "0.3.0"
+version: "0.3.1"
 slug: "wyoming_cohere_transcribe"
 description: "Local speech-to-text using Cohere Transcribe 2"
 url: "https://github.com/h3ss/wyoming-cohere-transcribe"

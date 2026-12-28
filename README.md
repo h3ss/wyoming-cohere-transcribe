@@ -264,7 +264,7 @@ The **Release** workflow runs when a GitHub release is published. It runs the te
 Before creating a release, bump the version in both `pyproject.toml` and `wyoming_cohere_transcribe/__init__.py`, commit and push those changes, then create the GitHub release:
 
 ```sh
-gh release create v0.3.0 --generate-notes
+gh release create v0.3.1 --generate-notes
 ```
 
 ## Model and code licenses
