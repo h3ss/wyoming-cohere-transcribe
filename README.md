@@ -12,6 +12,7 @@ A local [Wyoming](https://github.com/OHF-Voice/wyoming) speech-to-text service u
 - Clean transcripts by default, with an optional verbatim mode
 - Automatic reuse of a complete Hugging Face cache without redownloading
 - Optional Vulkan backend through `torchvulkan`
+- Optional live web dashboard with detection speed stats, recent transcripts, and stored WAV audio
 - Docker and Home Assistant OS app definitions
 - A small Wyoming client for end-to-end WAV tests
 
@@ -94,6 +95,33 @@ On the first start, the service downloads the model into the standard Hugging Fa
 
 Use `--cache-dir` to choose another cache location. `--local-files-only` forces a cache-only load; `--no-local-files-only` forces a normal download-enabled load. Docker and HAOS configurations mount persistent cache volumes.
 
+### Web dashboard
+
+The optional dashboard is disabled by default so the Wyoming service has no additional listener unless requested. Enable it with `--web-ui` (or `--no-web-ui` to override an environment setting):
+
+```sh
+.venv/bin/wyoming-cohere-transcribe \
+  --web-ui \
+  --web-ui-port 8081 \
+  --history-limit 20
+```
+
+Open `http://<host>:8081`. The dashboard polls `/api/state` once per second and updates the stats and detection log live. It uses the operating system's light/dark preference by default; the buttons in the header switch themes manually or return to the system preference.
+
+RTF (real-time factor) is inference time divided by audio duration, so lower is faster. The stats cover the most recent N detections, and the log shows those same newest-first detections. Each entry includes its transcript and a post-transcription WAV player. Audio is written as 16 kHz mono WAV only after the transcript has been delivered to Wyoming; it is not converted on the input path. When an entry leaves the history window, its WAV file is removed.
+
+The dashboard settings can be set with CLI arguments or environment variables:
+
+| Setting | CLI argument | Environment variable | Default |
+| --- | --- | --- | --- |
+| Enabled | `--web-ui` / `--no-web-ui` | `WYOMING_WEB_UI` | disabled |
+| Bind address | `--web-ui-host` | `WYOMING_WEB_UI_HOST` | `0.0.0.0` |
+| Port | `--web-ui-port` | `WYOMING_WEB_UI_PORT` | `8080` |
+| History window | `--history-limit` | `WYOMING_HISTORY_LIMIT` | `20` |
+| WAV directory | `--audio-dir` | `WYOMING_AUDIO_DIR` | `~/.cache/wyoming-cohere-transcribe/audio` |
+
+CLI arguments take precedence over environment variables. The dashboard uses only Python's standard library and has no hosted dependencies. Its JSON endpoint is `/api/state`; stored audio is available at `/api/audio/<filename>.wav`.
+
 ## Test
 
 Run the unit tests:
@@ -152,6 +180,15 @@ docker run --rm --gpus all -p 10300:10300 \
 ```
 
 The image default is `--device auto`; CUDA is selected first when available. To force a specific device, append `--device cpu`, `--device cuda`, `--device rocm`, or `--device vulkan`.
+
+To include the web dashboard, publish its port and enable it explicitly (the image default is disabled):
+
+```sh
+docker run --rm -p 10300:10300 -p 8081:8081 \
+  -v wyoming-cohere-cache:/root/.cache/huggingface \
+  -v wyoming-cohere-audio:/data/audio \
+  wyoming-cohere-transcribe --web-ui --web-ui-port 8081
+```
 
 ## Home Assistant OS app
 

@@ -100,3 +100,36 @@ async def test_clean_transcripts_can_be_disabled():
     await handler.handle_event(AudioStop().event())
 
     assert transcriber.modes == ["verbatim"]
+
+
+async def test_completed_detection_is_recorded_after_transcript():
+    from wyoming_cohere_transcribe.history import DetectionHistory
+
+    transcriber = FakeTranscriber()
+    history = DetectionHistory(20)
+
+    class CheckingStore:
+        def save(self, audio_bytes, record_id):
+            assert handler.written
+            return "recorded.wav"
+
+    handler = CapturingHandler(
+        transcriber,
+        history=history,
+        audio_store=CheckingStore(),
+        model_id="test-model",
+    )
+    audio = b"\x00\x00" * 160
+    await handler.handle_event(AudioStart(rate=16000, width=2, channels=1).event())
+    await handler.handle_event(
+        AudioChunk(audio=audio, rate=16000, width=2, channels=1).event()
+    )
+    await handler.handle_event(AudioStop().event())
+
+    record = history.snapshot()["detections"][0]
+    assert handler.transcript == "fake transcript"
+    assert record["transcript"] == "fake transcript"
+    assert record["audio_url"] == "/api/audio/recorded.wav"
+    assert record["model_id"] == "test-model"
+    assert record["language"] == "auto"
+    assert record["audio_seconds"] == 0.01

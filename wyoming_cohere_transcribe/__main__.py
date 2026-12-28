@@ -3,15 +3,20 @@
 import argparse
 import asyncio
 import logging
+import os
 from functools import partial
+from pathlib import Path
 
 from wyoming.info import AsrModel, AsrProgram, Attribution, Info
 from wyoming.server import AsyncServer
 
 from . import __version__
+from .audio import WavAudioStore
 from .handler import CohereEventHandler
 from .device import AUTO_DEVICE
+from .history import DetectionHistory
 from .languages import AUTO_LANGUAGE, SUPPORTED_LANGUAGES
+from .webui import WebUI
 from .transcriber import (
     DEFAULT_MODEL_ID,
     FULL_MODEL_ID,
@@ -21,6 +26,29 @@ from .transcriber import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().casefold() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    return int(value) if value is not None else default
+
+
+def _env_str(name: str, default: str) -> str:
+    return os.getenv(name, default)
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("value must be greater than zero")
+    return number
 
 
 def get_parser() -> argparse.ArgumentParser:
@@ -61,6 +89,37 @@ def get_parser() -> argparse.ArgumentParser:
         action="store_false",
         default=True,
         help="Disable clean transcripts and keep filler words and repetitions",
+    )
+    parser.add_argument(
+        "--web-ui",
+        action=argparse.BooleanOptionalAction,
+        default=_env_bool("WYOMING_WEB_UI", False),
+        help="Enable the local web dashboard (env: WYOMING_WEB_UI; default: disabled)",
+    )
+    parser.add_argument(
+        "--web-ui-host",
+        default=_env_str("WYOMING_WEB_UI_HOST", "0.0.0.0"),
+        help="Web dashboard bind address (env: WYOMING_WEB_UI_HOST)",
+    )
+    parser.add_argument(
+        "--web-ui-port",
+        type=int,
+        default=_env_int("WYOMING_WEB_UI_PORT", 8080),
+        help="Web dashboard port (env: WYOMING_WEB_UI_PORT; default: 8080)",
+    )
+    parser.add_argument(
+        "--history-limit",
+        type=_positive_int,
+        default=_env_int("WYOMING_HISTORY_LIMIT", 20),
+        help="Number of detections retained for stats and the log (env: WYOMING_HISTORY_LIMIT; default: 20)",
+    )
+    parser.add_argument(
+        "--audio-dir",
+        default=_env_str(
+            "WYOMING_AUDIO_DIR",
+            str(Path.home() / ".cache" / "wyoming-cohere-transcribe" / "audio"),
+        ),
+        help="Directory for post-detection WAV files (env: WYOMING_AUDIO_DIR)",
     )
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
     return parser
@@ -120,17 +179,46 @@ async def main(argv=None) -> None:
         local_files_only=args.local_files_only,
         device=args.device,
     )
+    audio_store = WavAudioStore(args.audio_dir) if args.web_ui else None
+    history = (
+        DetectionHistory(
+            args.history_limit,
+            on_evict=lambda record: audio_store.delete(record.audio_filename),
+        )
+        if args.web_ui
+        else None
+    )
+    web_ui = (
+        WebUI(
+            history,
+            audio_store,
+            host=args.web_ui_host,
+            port=args.web_ui_port,
+        )
+        if args.web_ui
+        else None
+    )
+    if web_ui is not None:
+        web_ui.start()
+
     server = AsyncServer.from_uri(args.uri)
     _LOGGER.info("Ready on %s", args.uri)
-    await server.run(
-        partial(
-            CohereEventHandler,
-            transcriber,
-            default_language=args.language,
-            info=build_info(model_id),
-            transcript_mode="clean" if args.clean_transcript else "verbatim",
+    try:
+        await server.run(
+            partial(
+                CohereEventHandler,
+                transcriber,
+                default_language=args.language,
+                info=build_info(model_id),
+                transcript_mode="clean" if args.clean_transcript else "verbatim",
+                history=history,
+                audio_store=audio_store,
+                model_id=model_id,
+            )
         )
-    )
+    finally:
+        if web_ui is not None:
+            web_ui.stop()
 
 
 def run() -> None:

@@ -110,3 +110,76 @@ async def test_main_loads_full_model_when_requested(monkeypatch):
     assert created["model_id"] == FULL_MODEL_ID
     info = started["handler"].keywords["info"]
     assert info.asr[0].models[0].name == FULL_MODEL_ID
+
+
+def test_web_ui_defaults_are_disabled_with_twenty_item_history():
+    args = get_parser().parse_args([])
+
+    assert args.web_ui is False
+    assert args.web_ui_port == 8080
+    assert args.history_limit == 20
+
+
+def test_web_ui_environment_and_cli_overrides(monkeypatch):
+    monkeypatch.setenv("WYOMING_WEB_UI", "true")
+    monkeypatch.setenv("WYOMING_WEB_UI_PORT", "9001")
+    monkeypatch.setenv("WYOMING_HISTORY_LIMIT", "7")
+    monkeypatch.setenv("WYOMING_AUDIO_DIR", "/env/audio")
+
+    enabled = get_parser().parse_args([])
+    overridden = get_parser().parse_args(
+        [
+            "--no-web-ui",
+            "--web-ui-port",
+            "9002",
+            "--history-limit",
+            "3",
+            "--audio-dir",
+            "/cli/audio",
+        ]
+    )
+
+    assert enabled.web_ui is True
+    assert enabled.web_ui_port == 9001
+    assert enabled.history_limit == 7
+    assert enabled.audio_dir == "/env/audio"
+    assert overridden.web_ui is False
+    assert overridden.web_ui_port == 9002
+    assert overridden.history_limit == 3
+    assert overridden.audio_dir == "/cli/audio"
+
+
+async def test_main_enables_web_ui_when_requested(monkeypatch, tmp_path):
+    started = {}
+
+    def fake_transcriber(**kwargs):
+        return object()
+
+    class FakeServer:
+        async def run(self, handler):
+            started["handler"] = handler
+
+    class FakeServerFactory:
+        @staticmethod
+        def from_uri(uri):
+            return FakeServer()
+
+    monkeypatch.setattr(main_module, "CohereTranscriber", fake_transcriber)
+    monkeypatch.setattr(main_module, "AsyncServer", FakeServerFactory)
+
+    await main_module.main(
+        [
+            "--web-ui",
+            "--web-ui-host",
+            "127.0.0.1",
+            "--web-ui-port",
+            "0",
+            "--audio-dir",
+            str(tmp_path),
+        ]
+    )
+
+    handler = started["handler"]
+    assert handler.keywords["history"].limit == 20
+    assert handler.keywords["audio_store"] is not None
+    assert handler.keywords["model_id"] == DEFAULT_MODEL_ID

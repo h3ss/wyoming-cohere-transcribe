@@ -14,6 +14,7 @@ COPY run.sh /run.sh
 RUN chmod a+x /run.sh
 
 ENV PATH="/venv/bin:${PATH}" \
-    HF_HOME=/data/huggingface
+    HF_HOME=/data/huggingface \
+    WYOMING_AUDIO_DIR=/data/audio
 
 CMD ["/run.sh"]

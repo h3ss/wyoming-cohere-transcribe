@@ -8,6 +8,13 @@ The app runs a local Wyoming speech-to-text service using Cohere Transcribe 2 Na
 - **language**: default language code or `auto`.
 - **device**: `auto`, `cpu`, `cuda`, `rocm`, `vulkan`, or `mps`.
 - **clean_transcript**: remove filler words and repetitions; disable to keep verbatim output.
+- **web_ui**: enable the live dashboard; disable to use only the Wyoming listener.
+- **web_ui_port**: dashboard port (default `8080`).
+- **history_limit**: number of detections retained for stats and the log (default `20`).
+
+## Web dashboard
+
+When enabled, open the app on `web_ui_port`. The dashboard uses the OS light/dark preference and provides manual theme controls. Post-detection audio is stored as WAV in `/data/audio`; files are removed when their history entry is evicted.
 
 ## Cache persistence
 
