@@ -1,3 +1,4 @@
 include Dockerfile .dockerignore repository.yaml
+include wyoming_cohere_transcribe/webui_index.html
 recursive-include haos *
 recursive-include scripts *.py

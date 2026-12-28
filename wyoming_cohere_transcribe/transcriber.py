@@ -9,7 +9,7 @@ import torch
 from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
 from .cache import cached_model_path
-from .device import AUTO_DEVICE, resolve_device
+from .device import AUTO_DEVICE, resolve_device_backend
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,7 +33,8 @@ class CohereTranscriber:
         local_files_only: Optional[bool] = None,
         device: str = AUTO_DEVICE,
     ) -> None:
-        self._device = torch.device(resolve_device(device))
+        self.device, resolved_device = resolve_device_backend(device)
+        self._device = torch.device(resolved_device)
         if self._device.type == "cuda":
             if not torch.cuda.is_available():
                 raise RuntimeError("CUDA was requested but is not available")

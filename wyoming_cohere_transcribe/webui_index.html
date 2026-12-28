@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cohere Transcribe · Detection monitor</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f5f2;
+      --surface: #ffffff;
+      --surface-alt: #e9eeea;
+      --ink: #17201d;
+      --muted: #64716b;
+      --border: #d5ded8;
+      --accent: #0f766e;
+      --accent-ink: #ffffff;
+      --danger: #b42318;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #0b0d10;
+        --surface: #15181d;
+        --surface-alt: #20242b;
+        --ink: #edf0f2;
+        --muted: #a0a8b2;
+        --border: #303641;
+        --accent: #7dd3fc;
+        --accent-ink: #082f49;
+        --danger: #fda4af;
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b0d10;
+      --surface: #15181d;
+      --surface-alt: #20242b;
+      --ink: #edf0f2;
+      --muted: #a0a8b2;
+      --border: #303641;
+      --accent: #7dd3fc;
+      --accent-ink: #082f49;
+      --danger: #fda4af;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+      line-height: 1.4;
+    }
+    button { font: inherit; }
+    button:focus-visible, audio:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .eyebrow {
+      margin: 0 0 5px;
+      color: var(--accent);
+      font: 700 .68rem/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; font-size: 1.25rem; letter-spacing: -.02em; }
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button {
+      min-height: 40px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-alt);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.icon-button {
+      width: 40px;
+      padding: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button.icon-button svg { width: 18px; height: 18px; }
+    button.icon-button[aria-pressed="true"] {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .device-status {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      font: 700 .75rem ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .connection {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font: 700 .75rem ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .connection::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .connection[data-state="offline"]::before { background: var(--danger); }
+    main { max-width: 1200px; padding: 24px; }
+    .section-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin: 0 0 12px;
+    }
+    .section-heading h2 { margin: 0; font-size: 1rem; }
+    .section-heading span, .window-label {
+      color: var(--muted);
+      font: .75rem ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .stats { margin-bottom: 28px; }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .stat {
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    .stat span { display: block; color: var(--muted); font-size: .75rem; }
+    .stat strong {
+      display: block;
+      margin: 5px 0 2px;
+      font: 700 1.35rem/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .stat small { color: var(--muted); font-size: .7rem; }
+    .detections { display: grid; gap: 10px; }
+    .detection {
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    .detection-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font: .75rem ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .transcript { margin: 10px 0; font-size: 1rem; line-height: 1.5; white-space: pre-wrap; }
+    .metrics {
+      margin-bottom: 10px;
+      color: var(--muted);
+      font: .75rem ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    audio { width: 100%; height: 40px; }
+    .empty { padding: 20px 0; color: var(--muted); }
+    [hidden] { display: none !important; }
+    @media (max-width: 700px) {
+      .topbar { align-items: flex-start; flex-direction: column; padding: 16px; }
+      main { padding: 16px; }
+      .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .detection-head { flex-direction: column; gap: 4px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">Local speech to text</p>
+      <h1>Cohere Transcribe</h1>
+    </div>
+    <div class="controls">
+      <span id="inference-device" class="device-status">Device: —</span>
+      <span id="connection" class="connection" data-state="offline">Connecting</span>
+      <button id="theme-auto" class="icon-button" type="button" aria-label="Automatic theme" aria-pressed="true" title="Automatic theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/></svg>
+      </button>
+      <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch to light theme" title="Switch to light theme">
+        <svg id="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/></svg>
+        <svg id="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <section class="stats" aria-labelledby="stats-heading">
+      <div class="section-heading">
+        <h2 id="stats-heading">Detection speed</h2>
+        <span id="window-label" class="window-label">Last 20</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat"><span>Median RTF</span><strong id="median-rtf">—</strong><small>inference / audio</small></div>
+        <div class="stat"><span>Mean RTF</span><strong id="mean-rtf">—</strong><small>lower is faster</small></div>
+        <div class="stat"><span>Mean real-time</span><strong id="mean-throughput">—</strong><small>audio seconds / inference second</small></div>
+        <div class="stat"><span>Detections</span><strong id="detection-count">0</strong><small>in current window</small></div>
+      </div>
+    </section>
+    <section aria-labelledby="log-heading">
+      <div class="section-heading">
+        <h2 id="log-heading">Recent detections</h2>
+        <span id="log-count">0 / 20</span>
+      </div>
+      <p id="empty" class="empty">No detections yet. Send audio to the Wyoming service to populate the log.</p>
+      <div id="detections" class="detections" aria-live="polite"></div>
+    </section>
+  </main>
+  <script>
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const autoButton = document.getElementById("theme-auto");
+    const themeButton = document.getElementById("theme-toggle");
+    const sunIcon = document.getElementById("theme-sun");
+    const moonIcon = document.getElementById("theme-moon");
+    let savedTheme = null;
+    try { savedTheme = localStorage.getItem("cohere-theme"); } catch (error) {}
+    let themeAuto = savedTheme !== "light" && savedTheme !== "dark";
+    if (!themeAuto) root.dataset.theme = savedTheme;
+
+    function effectiveTheme() {
+      return root.dataset.theme || (media.matches ? "dark" : "light");
+    }
+    function updateThemeControls() {
+      const next = effectiveTheme() === "dark" ? "light" : "dark";
+      autoButton.setAttribute("aria-pressed", String(themeAuto));
+      autoButton.setAttribute("aria-label", themeAuto ? "Automatic theme on" : "Automatic theme off");
+      autoButton.title = themeAuto ? "Automatic theme on" : "Automatic theme off";
+      themeButton.hidden = themeAuto;
+      themeButton.setAttribute("aria-label", `Switch to ${next} theme`);
+      themeButton.title = `Switch to ${next} theme`;
+      sunIcon.toggleAttribute("hidden", next !== "light");
+      moonIcon.toggleAttribute("hidden", next !== "dark");
+    }
+    autoButton.addEventListener("click", () => {
+      themeAuto = !themeAuto;
+      if (themeAuto) {
+        delete root.dataset.theme;
+        try { localStorage.removeItem("cohere-theme"); } catch (error) {}
+      } else {
+        const theme = effectiveTheme();
+        root.dataset.theme = theme;
+        try { localStorage.setItem("cohere-theme", theme); } catch (error) {}
+      }
+      updateThemeControls();
+    });
+    themeButton.addEventListener("click", () => {
+      const theme = effectiveTheme() === "dark" ? "light" : "dark";
+      root.dataset.theme = theme;
+      try { localStorage.setItem("cohere-theme", theme); } catch (error) {}
+      updateThemeControls();
+    });
+    media.addEventListener("change", () => {
+      if (themeAuto) updateThemeControls();
+    });
+    updateThemeControls();
+
+    function appBaseUrl() {
+      const url = new URL(window.location.href);
+      let path = url.pathname;
+      if (path.endsWith("/index.html")) path = path.slice(0, -("index.html".length));
+      if (!path.endsWith("/")) path += "/";
+      url.pathname = path;
+      url.search = "";
+      url.hash = "";
+      return url;
+    }
+    const appBase = appBaseUrl();
+    function relativeUrl(path) { return new URL(path, appBase).href; }
+
+    function format(value, digits = 3) {
+      if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+      return Number(value).toFixed(digits);
+    }
+    function setText(id, value) { document.getElementById(id).textContent = value; }
+    function renderStats(data) {
+      const stats = data.stats;
+      setText("median-rtf", format(stats.median_rtf));
+      setText("mean-rtf", format(stats.mean_rtf));
+      setText("mean-throughput", stats.mean_throughput === null ? "—" : `${format(stats.mean_throughput)}×`);
+      setText("detection-count", stats.count);
+      setText("inference-device", `Device: ${data.device || "unknown"}`);
+      setText("window-label", `Last ${data.limit}`);
+      setText("log-count", `${data.detections.length} / ${data.limit}`);
+    }
+    function createDetection() {
+      const item = document.createElement("article");
+      item.className = "detection";
+      item.innerHTML = `<div class="detection-head"><time class="timestamp"></time><span class="language"></span></div><p class="transcript"></p><div class="metrics"></div><audio controls preload="none"></audio>`;
+      return item;
+    }
+    function updateDetection(item, record) {
+      item.dataset.id = record.id;
+      item.querySelector(".timestamp").textContent = new Date(record.timestamp * 1000).toLocaleString();
+      item.querySelector(".language").textContent = record.language || "auto";
+      item.querySelector(".transcript").textContent = record.transcript || "(empty transcript)";
+      item.querySelector(".metrics").textContent = `RTF ${format(record.rtf)} · ${format(record.throughput)}× real-time · ${format(record.audio_seconds)} s audio`;
+      const audio = item.querySelector("audio");
+      if (record.audio_url) {
+        const audioUrl = relativeUrl(record.audio_url);
+        if (audio.getAttribute("src") !== audioUrl) audio.src = audioUrl;
+        audio.hidden = false;
+      } else {
+        audio.hidden = true;
+        audio.removeAttribute("src");
+      }
+    }
+    function renderDetections(records) {
+      const container = document.getElementById("detections");
+      const ids = new Set(records.map(record => record.id));
+      for (const child of Array.from(container.children)) {
+        if (child.dataset.id && !ids.has(child.dataset.id)) child.remove();
+      }
+      for (const record of [...records].reverse()) {
+        let item = container.querySelector(`[data-id="${record.id}"]`);
+        if (!item) {
+          item = createDetection();
+          container.prepend(item);
+        }
+        updateDetection(item, record);
+      }
+      document.getElementById("empty").hidden = records.length > 0;
+    }
+    let refreshing = false;
+    async function refresh() {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const response = await fetch(relativeUrl("api/state"), { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        renderStats(data);
+        renderDetections(data.detections);
+        const connection = document.getElementById("connection");
+        connection.textContent = "Live";
+        connection.dataset.state = "online";
+      } catch (error) {
+        const connection = document.getElementById("connection");
+        connection.textContent = "Reconnecting";
+        connection.dataset.state = "offline";
+      } finally {
+        refreshing = false;
+      }
+    }
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>

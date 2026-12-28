@@ -52,6 +52,7 @@ def test_transcribe_passes_pcm_and_language_to_cohere_model(monkeypatch):
         AutoModelForSpeechSeq2Seq, "from_pretrained", lambda *args, **kwargs: model
     )
     transcriber = CohereTranscriber(device="cpu")
+    assert transcriber.device == "cpu"
     pcm = np.array([0, 32767, -32768], dtype="<i2").tobytes()
 
     text = transcriber.transcribe(pcm, language=None)

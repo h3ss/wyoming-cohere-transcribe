@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import time
+import uuid
 from typing import Optional
 
 from wyoming.asr import Transcribe, Transcript
@@ -25,12 +27,18 @@ class CohereEventHandler(AsyncEventHandler):
         default_language: Optional[str] = AUTO_LANGUAGE,
         info: Optional[Info] = None,
         transcript_mode: str = "clean",
+        history=None,
+        audio_store=None,
+        model_id: str = "",
         **kwargs,
     ) -> None:
         super().__init__(*args, **kwargs)
         self._transcriber = transcriber
         self._default_language = default_language
         self._transcript_mode = transcript_mode
+        self._history = history
+        self._audio_store = audio_store
+        self._model_id = model_id
         self._info_event = (info or Info()).event()
         self._audio_converter = AudioChunkConverter(rate=16000, width=2, channels=1)
         self._requested_language: Optional[str] = None
@@ -79,14 +87,48 @@ class CohereEventHandler(AsyncEventHandler):
             else self._default_language
         )
         language = normalize_language(requested_language)
+        audio_bytes = bytes(self._audio)
+        started = time.perf_counter()
         text = await asyncio.to_thread(
             self._transcriber.transcribe,
-            bytes(self._audio),
+            audio_bytes,
             language,
             self._transcript_mode,
         )
+        inference_seconds = time.perf_counter() - started
         _LOGGER.info("Transcript: %s", text)
+        # Deliver the transcript before doing any dashboard disk I/O.
         await self.write_event(Transcript(text=text).event())
+        if self._history is not None:
+            await self._record_detection(audio_bytes, text, inference_seconds, language)
+
+    async def _record_detection(
+        self,
+        audio_bytes: bytes,
+        text: str,
+        inference_seconds: float,
+        language: Optional[str],
+    ) -> None:
+        """Save audio and update history after the transcript has been delivered."""
+        record_id = uuid.uuid4().hex
+        audio_filename = None
+        if self._audio_store is not None:
+            try:
+                audio_filename = await asyncio.to_thread(
+                    self._audio_store.save, audio_bytes, record_id
+                )
+            except OSError as exc:
+                _LOGGER.warning("Could not save detection audio: %s", exc)
+        await asyncio.to_thread(
+            self._history.add,
+            record_id=record_id,
+            transcript=text,
+            audio_seconds=len(audio_bytes) / (16000 * 2),
+            inference_seconds=inference_seconds,
+            audio_filename=audio_filename,
+            language=language or "auto",
+            model_id=self._model_id,
+        )
 
     def _reset_request(self) -> None:
         self._audio = bytearray()
