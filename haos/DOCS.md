@@ -8,13 +8,15 @@ The app runs a local Wyoming speech-to-text service using Cohere Transcribe 2 Na
 - **language**: default language code or `auto`.
 - **device**: `auto`, `cpu`, `cuda`, `rocm`, `vulkan`, or `mps`.
 - **clean_transcript**: remove filler words and repetitions; disable to keep verbatim output.
-- **web_ui**: enable the live dashboard; disable to use only the Wyoming listener.
-- **web_ui_port**: dashboard port (default `8080`).
 - **history_limit**: number of detections retained for stats and the log (default `20`).
 
-## Web dashboard
+## Web dashboard and HA ingress
 
-When enabled, open the app on `web_ui_port`. The dashboard uses the OS light/dark preference and provides manual theme controls. Post-detection audio is stored as WAV in `/data/audio`; files are removed when their history entry is evicted.
+The app always enables the dashboard and uses HA ingress on fixed port `8080`. After installation, the app page provides an **Open Web UI** button and the **Show in sidebar** option. HA authentication is enabled automatically; the dashboard accepts requests only from the Home Assistant Supervisor. Standalone installations can use `--no-ha-auth` for authentication-free access and can choose a different port with `--web-ui-port`.
+
+## Persistent history
+
+The SQLite database is stored at `/data/history.db` and contains the detection and stats tables. WAV audio is stored at `/data/audio`. Both survive app restarts. Missing databases are created automatically; deleted databases are recreated on the next operation; corrupted databases are backed up with a `.corrupted-<timestamp>` suffix and replaced with a fresh database.
 
 ## Cache persistence
 

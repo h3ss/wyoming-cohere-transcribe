@@ -48,7 +48,7 @@ class DetectionRecord:
             "inference_seconds": self.inference_seconds,
             "rtf": self.rtf,
             "throughput": self.throughput,
-            "audio_url": f"/api/audio/{self.audio_filename}" if self.audio_filename else None,
+            "audio_url": f"api/audio/{self.audio_filename}" if self.audio_filename else None,
             "language": self.language,
             "model_id": self.model_id,
         }

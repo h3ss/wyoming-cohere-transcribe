@@ -12,7 +12,8 @@ A local [Wyoming](https://github.com/OHF-Voice/wyoming) speech-to-text service u
 - Clean transcripts by default, with an optional verbatim mode
 - Automatic reuse of a complete Hugging Face cache without redownloading
 - Optional Vulkan backend through `torchvulkan`
-- Optional live web dashboard with detection speed stats, recent transcripts, and stored WAV audio
+- Optional live web dashboard with SQLite-backed detection history, speed stats, and stored WAV audio
+- HA ingress with Open Web UI/sidebar integration and Supervisor-only authentication
 - Docker and Home Assistant OS app definitions
 - A small Wyoming client for end-to-end WAV tests
 
@@ -95,20 +96,30 @@ On the first start, the service downloads the model into the standard Hugging Fa
 
 Use `--cache-dir` to choose another cache location. `--local-files-only` forces a cache-only load; `--no-local-files-only` forces a normal download-enabled load. Docker and HAOS configurations mount persistent cache volumes.
 
-### Web dashboard
+### Run with and without dashboard
 
-The optional dashboard is disabled by default so the Wyoming service has no additional listener unless requested. Enable it with `--web-ui` (or `--no-web-ui` to override an environment setting):
+Without the dashboard (the default), use `--no-web-ui`:
+
+```sh
+.venv/bin/wyoming-cohere-transcribe --no-web-ui
+```
+
+This starts only the Wyoming listener. Detection history and audio collection are disabled in this mode.
+
+With the dashboard, enable it and choose a port and database path:
 
 ```sh
 .venv/bin/wyoming-cohere-transcribe \
   --web-ui \
   --web-ui-port 8081 \
-  --history-limit 20
+  --db-path ~/.cache/wyoming-cohere-transcribe/history.db
 ```
 
-Open `http://<host>:8081`. The dashboard polls `/api/state` once per second and updates the stats and detection log live. It uses the operating system's light/dark preference by default; the buttons in the header switch themes manually or return to the system preference.
+Open `http://<host>:8081`. The dashboard polls `api/state` once per second and updates the stats and detection log live. All browser URLs are relative, so the same page works at a direct URL and beneath HA ingress. It uses the operating system's light/dark preference by default; the buttons in the header switch themes manually or return to the system preference.
 
-RTF (real-time factor) is inference time divided by audio duration, so lower is faster. The stats cover the most recent N detections, and the log shows those same newest-first detections. Each entry includes its transcript and a post-transcription WAV player. Audio is written as 16 kHz mono WAV only after the transcript has been delivered to Wyoming; it is not converted on the input path. When an entry leaves the history window, its WAV file is removed.
+RTF (real-time factor) is inference time divided by audio duration, so lower is faster. The stats and log cover the most recent N detections, newest first. Each entry includes its transcript and a post-transcription WAV player. Audio is written as 16 kHz mono WAV only after the transcript has been delivered to Wyoming; it is not converted on the input path. When an entry leaves the history window, its database row and WAV file are removed.
+
+#### Dashboard configuration
 
 The dashboard settings can be set with CLI arguments or environment variables:
 
@@ -119,8 +130,25 @@ The dashboard settings can be set with CLI arguments or environment variables:
 | Port | `--web-ui-port` | `WYOMING_WEB_UI_PORT` | `8080` |
 | History window | `--history-limit` | `WYOMING_HISTORY_LIMIT` | `20` |
 | WAV directory | `--audio-dir` | `WYOMING_AUDIO_DIR` | `~/.cache/wyoming-cohere-transcribe/audio` |
+| SQLite database | `--db-path` | `WYOMING_DB_PATH` | `~/.cache/wyoming-cohere-transcribe/history.db` |
+| HA authentication | `--ha-auth` / `--no-ha-auth` | `WYOMING_HA_AUTH` | disabled |
+| HA Supervisor IP | `--ha-supervisor-ip` | `WYOMING_HA_SUPERVISOR_IP` | `172.30.32.2` |
 
-CLI arguments take precedence over environment variables. The dashboard uses only Python's standard library and has no hosted dependencies. Its JSON endpoint is `/api/state`; stored audio is available at `/api/audio/<filename>.wav`.
+CLI arguments take precedence over environment variables. The dashboard uses only Python's standard library and has no hosted dependencies. Its relative JSON endpoint is `api/state`; stored audio is available at `api/audio/<filename>.wav`.
+
+#### HA authentication
+
+Standalone installations use no authentication by default. For an HA app, enable HA authentication with `--ha-auth` or `WYOMING_HA_AUTH=true`. The web server then accepts requests only from the Home Assistant Supervisor at `172.30.32.2` by default; HA ingress handles the user session, so the app does not need a separate login. Use `--no-ha-auth` when running independently of HAOS, or set `--ha-supervisor-ip` if the Supervisor uses a different address.
+
+The HA app uses ingress on fixed port `8080`; standalone Docker and CLI deployments can choose another port.
+
+#### SQLite history and recovery
+
+The SQLite database contains `detections` and `stats` tables. It preserves the configured history window and aggregate statistics across restarts. WAL mode allows dashboard readers while writes are in progress. Database writes happen after transcript delivery in a worker thread, keeping the Wyoming response path independent of SQLite I/O.
+
+A missing database is created automatically. If the database is deleted while running, it is recreated on the next operation. A corrupted database is renamed with a `.corrupted-<timestamp>` suffix and replaced with a fresh database; the service continues with an empty history. If SQLite cannot be initialized, the service falls back to in-memory history and logs a warning.
+
+SQLite is a good fit for one local service instance because it needs no database server and uses Python's standard library. The tradeoffs are serialized writes, disk I/O, and the need for SQLite-aware backups. Audio remains in WAV files rather than large database blobs. Multiple service replicas would need a shared database server instead.
 
 ## Test
 
@@ -163,12 +191,12 @@ Build the image:
 docker build -t wyoming-cohere-transcribe .
 ```
 
-Run on CPU with a persistent model cache:
+Run without the dashboard on CPU with a persistent model cache:
 
 ```sh
 docker run --rm -p 10300:10300 \
   -v wyoming-cohere-cache:/root/.cache/huggingface \
-  wyoming-cohere-transcribe
+  wyoming-cohere-transcribe --no-web-ui
 ```
 
 Run with CUDA acceleration (requires the NVIDIA Container Toolkit on the host):
@@ -176,18 +204,18 @@ Run with CUDA acceleration (requires the NVIDIA Container Toolkit on the host):
 ```sh
 docker run --rm --gpus all -p 10300:10300 \
   -v wyoming-cohere-cache:/root/.cache/huggingface \
-  wyoming-cohere-transcribe --device auto
+  wyoming-cohere-transcribe --device auto --no-web-ui
 ```
 
 The image default is `--device auto`; CUDA is selected first when available. To force a specific device, append `--device cpu`, `--device cuda`, `--device rocm`, or `--device vulkan`.
 
-To include the web dashboard, publish its port and enable it explicitly (the image default is disabled):
+To include the web dashboard, publish its port, enable it explicitly, and mount the persistent `/data` directory (which contains both audio and SQLite history):
 
 ```sh
 docker run --rm -p 10300:10300 -p 8081:8081 \
   -v wyoming-cohere-cache:/root/.cache/huggingface \
-  -v wyoming-cohere-audio:/data/audio \
-  wyoming-cohere-transcribe --web-ui --web-ui-port 8081
+  -v wyoming-cohere-data:/data \
+  wyoming-cohere-transcribe --web-ui --web-ui-port 8081 --db-path /data/history.db
 ```
 
 ## Home Assistant OS app
@@ -199,7 +227,7 @@ The `haos/` folder contains an app definition and `repository.yaml` makes this r
 3. Add `https://github.com/h3ss/wyoming-cohere-transcribe`.
 4. Install **Wyoming Cohere Transcribe** and start it.
 
-The app exposes Wyoming port `10300`, provides model/language/device/clean-transcript options, and stores its model cache in persistent `/data/huggingface`. Its `full_access: true` setting enables GPU passthrough on HAOS installations with protection mode off; without GPU access it falls back to CPU. The HAOS image clones the current GitHub source during its build, so push changes before installing or updating.
+The app uses HA ingress on port `8080`, providing an **Open Web UI** button and the **Show in sidebar** option. HA authentication is enabled automatically; only the Home Assistant Supervisor can access the dashboard. The app also exposes Wyoming port `10300`, provides model/language/device/clean-transcript/history options, and stores its model cache, SQLite history, and WAV audio in persistent `/data`. Its `full_access: true` setting enables GPU passthrough on HAOS installations with protection mode off; without GPU access it falls back to CPU. The HAOS image clones the current GitHub source during its build, so push changes before installing or updating.
 
 See `haos/README.md` and `haos/DOCS.md` for more details. The HAOS app has not been tested on a live HAOS installation.
 

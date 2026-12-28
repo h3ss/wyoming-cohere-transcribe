@@ -9,7 +9,7 @@ This folder defines a Home Assistant app. The repository also contains `reposito
 3. Add `https://github.com/h3ss/wyoming-cohere-transcribe`.
 4. Install **Wyoming Cohere Transcribe** and start it.
 
-The app exposes Wyoming TCP port `10300` and an optional web dashboard on port `8080`. Its options include model size (`nano` or `full`), language, device, clean transcripts, dashboard enablement/port, and history size. The model cache and post-detection WAV files are stored in the app's persistent `/data` directory.
+The app uses HA ingress on port `8080`, so the app page includes an **Open Web UI** button and the **Show in sidebar** option. HA authentication is enabled automatically; only the Home Assistant Supervisor can access the dashboard. Its options include model size (`nano` or `full`), language, device, clean transcripts, and history size. The model cache, SQLite history database, and post-detection WAV files are stored in the app's persistent `/data` directory.
 
 `full_access: true` is used so CUDA devices can be passed through on HAOS installations with protection mode off. Without GPU access, automatic detection falls back to CPU.
 

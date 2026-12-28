@@ -118,6 +118,7 @@ def test_web_ui_defaults_are_disabled_with_twenty_item_history():
     assert args.web_ui is False
     assert args.web_ui_port == 8080
     assert args.history_limit == 20
+    assert args.ha_auth is False
 
 
 def test_web_ui_environment_and_cli_overrides(monkeypatch):
@@ -125,6 +126,8 @@ def test_web_ui_environment_and_cli_overrides(monkeypatch):
     monkeypatch.setenv("WYOMING_WEB_UI_PORT", "9001")
     monkeypatch.setenv("WYOMING_HISTORY_LIMIT", "7")
     monkeypatch.setenv("WYOMING_AUDIO_DIR", "/env/audio")
+    monkeypatch.setenv("WYOMING_HA_AUTH", "true")
+    monkeypatch.setenv("WYOMING_DB_PATH", "/env/history.db")
 
     enabled = get_parser().parse_args([])
     overridden = get_parser().parse_args(
@@ -136,6 +139,9 @@ def test_web_ui_environment_and_cli_overrides(monkeypatch):
             "3",
             "--audio-dir",
             "/cli/audio",
+            "--no-ha-auth",
+            "--db-path",
+            "/cli/history.db",
         ]
     )
 
@@ -143,10 +149,14 @@ def test_web_ui_environment_and_cli_overrides(monkeypatch):
     assert enabled.web_ui_port == 9001
     assert enabled.history_limit == 7
     assert enabled.audio_dir == "/env/audio"
+    assert enabled.ha_auth is True
+    assert enabled.db_path == "/env/history.db"
     assert overridden.web_ui is False
     assert overridden.web_ui_port == 9002
     assert overridden.history_limit == 3
     assert overridden.audio_dir == "/cli/audio"
+    assert overridden.ha_auth is False
+    assert overridden.db_path == "/cli/history.db"
 
 
 async def test_main_enables_web_ui_when_requested(monkeypatch, tmp_path):
@@ -176,10 +186,13 @@ async def test_main_enables_web_ui_when_requested(monkeypatch, tmp_path):
             "0",
             "--audio-dir",
             str(tmp_path),
+            "--db-path",
+            str(tmp_path / "history.db"),
         ]
     )
 
     handler = started["handler"]
     assert handler.keywords["history"].limit == 20
+    assert handler.keywords["history"].db_path == tmp_path / "history.db"
     assert handler.keywords["audio_store"] is not None
     assert handler.keywords["model_id"] == DEFAULT_MODEL_ID

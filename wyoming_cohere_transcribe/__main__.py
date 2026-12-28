@@ -14,8 +14,8 @@ from . import __version__
 from .audio import WavAudioStore
 from .handler import CohereEventHandler
 from .device import AUTO_DEVICE
-from .history import DetectionHistory
 from .languages import AUTO_LANGUAGE, SUPPORTED_LANGUAGES
+from .sqlite_history import SQLiteHistory
 from .webui import WebUI
 from .transcriber import (
     DEFAULT_MODEL_ID,
@@ -121,6 +121,25 @@ def get_parser() -> argparse.ArgumentParser:
         ),
         help="Directory for post-detection WAV files (env: WYOMING_AUDIO_DIR)",
     )
+    parser.add_argument(
+        "--db-path",
+        default=_env_str(
+            "WYOMING_DB_PATH",
+            str(Path.home() / ".cache" / "wyoming-cohere-transcribe" / "history.db"),
+        ),
+        help="SQLite history database path (env: WYOMING_DB_PATH)",
+    )
+    parser.add_argument(
+        "--ha-auth",
+        action=argparse.BooleanOptionalAction,
+        default=_env_bool("WYOMING_HA_AUTH", False),
+        help="Require HA Supervisor authentication (env: WYOMING_HA_AUTH; default: disabled)",
+    )
+    parser.add_argument(
+        "--ha-supervisor-ip",
+        default=_env_str("WYOMING_HA_SUPERVISOR_IP", "172.30.32.2"),
+        help="Allowed HA Supervisor IP for HA authentication (env: WYOMING_HA_SUPERVISOR_IP)",
+    )
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
     return parser
 
@@ -181,7 +200,8 @@ async def main(argv=None) -> None:
     )
     audio_store = WavAudioStore(args.audio_dir) if args.web_ui else None
     history = (
-        DetectionHistory(
+        SQLiteHistory(
+            args.db_path,
             args.history_limit,
             on_evict=lambda record: audio_store.delete(record.audio_filename),
         )
@@ -194,6 +214,8 @@ async def main(argv=None) -> None:
             audio_store,
             host=args.web_ui_host,
             port=args.web_ui_port,
+            ha_auth=args.ha_auth,
+            supervisor_ip=args.ha_supervisor_ip,
         )
         if args.web_ui
         else None

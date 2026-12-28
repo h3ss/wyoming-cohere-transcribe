@@ -10,27 +10,27 @@ init: false
 startup: services
 boot: auto
 full_access: true
+ingress: true
+ingress_port: 8080
+panel_icon: "mdi:microphone"
+panel_title: "Cohere Transcribe"
 ports:
   "10300/tcp": 10300
   "8080/tcp": 8080
 ports_description:
   "10300/tcp": "Wyoming speech-to-text"
-  "8080/tcp": "Optional web dashboard"
+  "8080/tcp": "Web dashboard (HA ingress)"
 options:
   language: "auto"
   device: "auto"
   model: "nano"
   clean_transcript: true
-  web_ui: true
-  web_ui_port: 8080
   history_limit: 20
 schema:
   language: str
   device: str
   model: "list(nano|full)"
   clean_transcript: bool
-  web_ui: bool
-  web_ui_port: int
   history_limit: int
 map:
   - type: data
@@ -38,3 +38,5 @@ map:
 environment:
   HF_HOME: /data/huggingface
   WYOMING_AUDIO_DIR: /data/audio
+  WYOMING_DB_PATH: /data/history.db
+  WYOMING_HA_AUTH: "true"

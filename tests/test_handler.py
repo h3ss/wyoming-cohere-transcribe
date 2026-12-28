@@ -129,7 +129,7 @@ async def test_completed_detection_is_recorded_after_transcript():
     record = history.snapshot()["detections"][0]
     assert handler.transcript == "fake transcript"
     assert record["transcript"] == "fake transcript"
-    assert record["audio_url"] == "/api/audio/recorded.wav"
+    assert record["audio_url"] == "api/audio/recorded.wav"
     assert record["model_id"] == "test-model"
     assert record["language"] == "auto"
     assert record["audio_seconds"] == 0.01

@@ -15,6 +15,7 @@ RUN chmod a+x /run.sh
 
 ENV PATH="/venv/bin:${PATH}" \
     HF_HOME=/data/huggingface \
-    WYOMING_AUDIO_DIR=/data/audio
+    WYOMING_AUDIO_DIR=/data/audio \
+    WYOMING_DB_PATH=/data/history.db
 
 CMD ["/run.sh"]

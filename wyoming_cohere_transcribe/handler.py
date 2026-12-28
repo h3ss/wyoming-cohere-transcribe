@@ -119,7 +119,8 @@ class CohereEventHandler(AsyncEventHandler):
                 )
             except OSError as exc:
                 _LOGGER.warning("Could not save detection audio: %s", exc)
-        self._history.add(
+        await asyncio.to_thread(
+            self._history.add,
             record_id=record_id,
             transcript=text,
             audio_seconds=len(audio_bytes) / (16000 * 2),

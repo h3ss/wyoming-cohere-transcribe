@@ -24,6 +24,8 @@ class WebUI:
         audio_store: WavAudioStore,
         host: str = "0.0.0.0",
         port: int = 8080,
+        ha_auth: bool = False,
+        supervisor_ip: str = "172.30.32.2",
     ) -> None:
         if not 0 <= port <= 65535:
             raise ValueError("web UI port must be between 0 and 65535")
@@ -31,6 +33,8 @@ class WebUI:
         self.audio_store = audio_store
         self.host = host
         self.port = port
+        self.ha_auth = ha_auth
+        self.supervisor_ip = supervisor_ip
         self._server = None
         self._thread = None
         self._index_bytes = (
@@ -77,12 +81,17 @@ class WebUI:
         history = self.history
         audio_store = self.audio_store
         index_bytes = self._index_bytes
+        ha_auth = self.ha_auth
+        supervisor_ip = self.supervisor_ip
 
         class DashboardHandler(BaseHTTPRequestHandler):
             server_version = "CohereTranscribeDashboard/1.0"
 
             def do_GET(self) -> None:
-                path = urlsplit(self.path).path
+                if ha_auth and self.client_address[0] != supervisor_ip:
+                    self._send_bytes(b"Forbidden\n", "text/plain; charset=utf-8", 403)
+                    return
+                path = self._normalized_path()
                 if path in ("/", "/index.html"):
                     self._send_bytes(index_bytes, "text/html; charset=utf-8")
                 elif path == "/api/state":
@@ -93,6 +102,17 @@ class WebUI:
                     self._send_audio(unquote(path.rsplit("/", 1)[-1]))
                 else:
                     self._send_bytes(b"Not found\n", "text/plain; charset=utf-8", 404)
+
+            def _normalized_path(self) -> str:
+                path = urlsplit(self.path).path
+                prefix = self.headers.get("X-Forwarded-Prefix") or self.headers.get(
+                    "X-Ingress-Path"
+                )
+                if prefix:
+                    prefix = "/" + prefix.strip("/")
+                    if path == prefix or path.startswith(prefix + "/"):
+                        path = path[len(prefix) :] or "/"
+                return path
 
             def _send_json(self, value: dict) -> None:
                 self._send_bytes(
