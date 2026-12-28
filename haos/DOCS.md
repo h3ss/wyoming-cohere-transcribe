@@ -4,6 +4,7 @@ The app runs a local Wyoming speech-to-text service using Cohere Transcribe 2 Na
 
 ## Options
 
+- **model**: `nano` (450M, default) or `full` (2B).
 - **language**: default language code or `auto`.
 - **device**: `auto`, `cpu`, `cuda`, `rocm`, `vulkan`, or `mps`.
 - **clean_transcript**: remove filler words and repetitions; disable to keep verbatim output.

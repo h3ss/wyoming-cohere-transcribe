@@ -116,6 +116,17 @@ The project was end-to-end tested with these public FLEURS clips:
 - [English](https://huggingface.co/datasets/hf-internal-testing/dummy-audio-samples/resolve/main/fleurs_en_us_test_0346.wav), expecting text containing “Their thermal behavior”.
 - [Spanish](https://huggingface.co/datasets/hf-internal-testing/dummy-audio-samples/resolve/main/fleur_es_sample.wav), expecting text containing “Esto parece tener sentido”.
 
+## Model benchmark
+
+An anonymized benchmark used an 11.04-second English clip in clean mode, one warmup run, and three timed runs on a single 24 GB NVIDIA GPU. Model download/load time is excluded. Both models produced the same transcript on this clip.
+
+| Model | Parameters | Median latency | Throughput | Peak GPU memory |
+| --- | ---: | ---: | ---: | ---: |
+| Nano | 450M | 0.302 s | 36.6× real-time | 963 MiB |
+| Full | 2B | 0.546 s | 20.2× real-time | 4,173 MiB |
+
+The full model took about 1.8× as long per clip and used about 4.3× as much GPU memory. Results will vary with hardware, audio length, language, and transcript mode.
+
 ## Docker
 
 Build the image:
@@ -151,15 +162,13 @@ The `haos/` folder contains an app definition and `repository.yaml` makes this r
 3. Add `https://github.com/h3ss/wyoming-cohere-transcribe`.
 4. Install **Wyoming Cohere Transcribe** and start it.
 
-The app exposes Wyoming port `10300`, provides language/device/clean-transcript options, and stores its model cache in persistent `/data/huggingface`. Its `full_access: true` setting enables GPU passthrough on HAOS installations with protection mode off; without GPU access it falls back to CPU. The HAOS image clones the current GitHub source during its build, so push changes before installing or updating.
+The app exposes Wyoming port `10300`, provides model/language/device/clean-transcript options, and stores its model cache in persistent `/data/huggingface`. Its `full_access: true` setting enables GPU passthrough on HAOS installations with protection mode off; without GPU access it falls back to CPU. The HAOS image clones the current GitHub source during its build, so push changes before installing or updating.
 
 See `haos/README.md` and `haos/DOCS.md` for more details. The HAOS app has not been tested on a live HAOS installation.
 
-## PyPI preparation
+## Building distributions
 
-The project is prepared for PyPI publication with package metadata, project URLs, classifiers, and a console entry point. The name `wyoming-cohere-transcribe` was available when this version was prepared; it has **not** been published.
-
-Build distributions and upload them when you are ready:
+The project includes PyPI package metadata, project URLs, classifiers, and a console entry point. Build distributions locally with:
 
 ```sh
 uv build
@@ -182,4 +191,4 @@ gh release create v0.3.0 --generate-notes
 
 ## Model and code licenses
 
-The code is MIT licensed. Cohere Transcribe 2 Nano is Apache 2.0 licensed. The optional `torchvulkan` backend is MIT licensed.
+The code is MIT licensed. Both Cohere Transcribe 2 models are Apache 2.0 licensed. The optional `torchvulkan` backend is MIT licensed.

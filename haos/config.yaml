@@ -17,10 +17,12 @@ ports_description:
 options:
   language: "auto"
   device: "auto"
+  model: "nano"
   clean_transcript: true
 schema:
   language: str
   device: str
+  model: "list(nano|full)"
   clean_transcript: bool
 map:
   - type: data
