@@ -1,4 +1,4 @@
-"""Cohere Transcribe 2 Nano inference through Hugging Face Transformers."""
+"""Cohere Transcribe 2 inference through Hugging Face Transformers."""
 
 import logging
 from pathlib import Path
@@ -14,10 +14,17 @@ from .device import AUTO_DEVICE, resolve_device
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_MODEL_ID = "CohereLabs/cohere-transcribe-2.0-nano"
+FULL_MODEL_ID = "CohereLabs/cohere-transcribe-2.0"
+MODEL_IDS = {"nano": DEFAULT_MODEL_ID, "full": FULL_MODEL_ID}
+
+
+def resolve_model_id(model: str) -> str:
+    """Resolve a model-size alias while preserving custom model IDs and paths."""
+    return MODEL_IDS.get(model, model)
 
 
 class CohereTranscriber:
-    """Load Cohere Transcribe 2 Nano once and transcribe 16 kHz mono PCM."""
+    """Load a Cohere Transcribe 2 model once and transcribe 16 kHz mono PCM."""
 
     def __init__(
         self,

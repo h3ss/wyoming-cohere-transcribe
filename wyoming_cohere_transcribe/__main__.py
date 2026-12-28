@@ -12,7 +12,13 @@ from . import __version__
 from .handler import CohereEventHandler
 from .device import AUTO_DEVICE
 from .languages import AUTO_LANGUAGE, SUPPORTED_LANGUAGES
-from .transcriber import DEFAULT_MODEL_ID, CohereTranscriber
+from .transcriber import (
+    DEFAULT_MODEL_ID,
+    FULL_MODEL_ID,
+    MODEL_IDS,
+    CohereTranscriber,
+    resolve_model_id,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -20,7 +26,7 @@ _LOGGER = logging.getLogger(__name__)
 def get_parser() -> argparse.ArgumentParser:
     """Create the command-line parser."""
     parser = argparse.ArgumentParser(
-        description="Wyoming speech-to-text with Cohere Transcribe 2 Nano"
+        description="Wyoming speech-to-text with Cohere Transcribe 2",
     )
     parser.add_argument(
         "--uri",
@@ -34,8 +40,8 @@ def get_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--model",
-        default=DEFAULT_MODEL_ID,
-        help="Hugging Face model ID or local model path (default: %(default)s)",
+        default="nano",
+        help="Model size (nano or full), Hugging Face model ID, or local path (default: %(default)s)",
     )
     parser.add_argument(
         "--device",
@@ -60,31 +66,40 @@ def get_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def build_info() -> Info:
-    """Describe the installed ASR service to Wyoming clients."""
+MODEL_DETAILS = {
+    DEFAULT_MODEL_ID: ("Cohere Transcribe 2 Nano (450M parameters)", "2.0-nano"),
+    FULL_MODEL_ID: ("Cohere Transcribe 2 (2B parameters)", "2.0"),
+}
+
+
+def build_info(model_id: str = DEFAULT_MODEL_ID) -> Info:
+    """Describe the selected ASR model to Wyoming clients."""
+    description, version = MODEL_DETAILS.get(
+        model_id, ("Custom Cohere Transcribe model", "custom")
+    )
+    model_url = (
+        f"https://huggingface.co/{model_id}"
+        if model_id in MODEL_IDS.values()
+        else "https://github.com/h3ss/wyoming-cohere-transcribe"
+    )
+    attribution = Attribution(name="Cohere", url=model_url)
     return Info(
         asr=[
             AsrProgram(
                 name="cohere-transcribe",
-                description="Cohere Transcribe 2 Nano speech recognition",
-                attribution=Attribution(
-                    name="Cohere",
-                    url="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
-                ),
+                description=description,
+                attribution=attribution,
                 installed=True,
                 version=__version__,
                 requires_external_vad=True,
                 models=[
                     AsrModel(
-                        name=DEFAULT_MODEL_ID,
-                        description="Cohere Transcribe 2 Nano (450M parameters)",
-                        attribution=Attribution(
-                            name="Cohere",
-                            url="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
-                        ),
+                        name=model_id,
+                        description=description,
+                        attribution=attribution,
                         installed=True,
                         languages=sorted(SUPPORTED_LANGUAGES),
-                        version="2.0-nano",
+                        version=version,
                     )
                 ],
             )
@@ -97,9 +112,10 @@ async def main(argv=None) -> None:
     args = get_parser().parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO)
 
-    _LOGGER.info("Loading %s on %s", args.model, args.device)
+    model_id = resolve_model_id(args.model)
+    _LOGGER.info("Loading %s on %s", model_id, args.device)
     transcriber = CohereTranscriber(
-        model_id=args.model,
+        model_id=model_id,
         cache_dir=args.cache_dir,
         local_files_only=args.local_files_only,
         device=args.device,
@@ -111,7 +127,7 @@ async def main(argv=None) -> None:
             CohereEventHandler,
             transcriber,
             default_language=args.language,
-            info=build_info(),
+            info=build_info(model_id),
             transcript_mode="clean" if args.clean_transcript else "verbatim",
         )
     )

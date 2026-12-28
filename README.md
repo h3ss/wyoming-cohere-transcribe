@@ -1,12 +1,13 @@
 # Wyoming Cohere Transcribe
 
-A local [Wyoming](https://github.com/OHF-Voice/wyoming) speech-to-text service using [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano). The model runs locally through Hugging Face Transformers; transcription does not use a hosted API.
+A local [Wyoming](https://github.com/OHF-Voice/wyoming) speech-to-text service using [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) or the full [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) model. The models run locally through Hugging Face Transformers; transcription does not use a hosted API.
 
 ## Features
 
 - Wyoming TCP or stdio transport
 - 16 kHz, 16-bit mono conversion for incoming Wyoming audio
 - Automatic language detection by default, with per-request overrides
+- Nano (450M) and full 2B model selection with `--model nano` or `--model full`
 - Automatic device selection: CUDA/ROCm, Vulkan, MPS, then CPU
 - Clean transcripts by default, with an optional verbatim mode
 - Automatic reuse of a complete Hugging Face cache without redownloading
@@ -14,11 +15,30 @@ A local [Wyoming](https://github.com/OHF-Voice/wyoming) speech-to-text service u
 - Docker and Home Assistant OS app definitions
 - A small Wyoming client for end-to-end WAV tests
 
-Cohere Transcribe 2 Nano supports Arabic, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese, and Chinese (Mandarin). Region-qualified client languages such as `en-US` and `zh_CN` are normalized to the model's base language codes. Unsupported languages fall back to automatic detection.
+Both Cohere Transcribe 2 models support Arabic, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese, and Chinese (Mandarin). Region-qualified client languages such as `en-US` and `zh_CN` are normalized to the model's base language codes. Unsupported languages fall back to automatic detection.
 
-## Install
+## Install from PyPI
 
 Python 3.11 or newer is required.
+
+```sh
+python -m venv .venv
+.venv/bin/pip install wyoming-cohere-transcribe
+```
+
+Start the nano model (the default) with automatic device and language detection:
+
+```sh
+.venv/bin/wyoming-cohere-transcribe
+```
+
+Start the full 2B model:
+
+```sh
+.venv/bin/wyoming-cohere-transcribe --model full
+```
+
+## Install from source
 
 ```sh
 uv venv --python 3.11 .venv
@@ -40,6 +60,13 @@ Automatic device and language detection on TCP port 10300:
 ```sh
 .venv/bin/wyoming-cohere-transcribe \
   --uri tcp://0.0.0.0:10300
+```
+
+Select the full 2B model, or pass a custom Hugging Face model ID/local path:
+
+```sh
+.venv/bin/wyoming-cohere-transcribe --model full
+.venv/bin/wyoming-cohere-transcribe --model CohereLabs/cohere-transcribe-2.0
 ```
 
 Use a fixed language and disable clean transcripts:
