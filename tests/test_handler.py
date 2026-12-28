@@ -10,9 +10,13 @@ from wyoming_cohere_transcribe.handler import CohereEventHandler
 class FakeTranscriber:
     def __init__(self) -> None:
         self.calls: List[Tuple[bytes, Optional[str]]] = []
+        self.modes: List[str] = []
 
-    def transcribe(self, audio_bytes: bytes, language: Optional[str]) -> str:
+    def transcribe(
+        self, audio_bytes: bytes, language: Optional[str], transcript_mode: str = "verbatim"
+    ) -> str:
         self.calls.append((audio_bytes, language))
+        self.modes.append(transcript_mode)
         return "fake transcript"
 
 
@@ -68,3 +72,31 @@ async def test_describe_returns_service_info():
     await handler.handle_event(Describe().event())
 
     assert any(Info.is_type(event.type) for event in handler.written)
+
+
+async def test_handler_defaults_to_clean_transcripts():
+    transcriber = FakeTranscriber()
+    handler = CapturingHandler(transcriber)
+    audio = b"\x00\x00" * 160
+
+    await handler.handle_event(AudioStart(rate=16000, width=2, channels=1).event())
+    await handler.handle_event(
+        AudioChunk(audio=audio, rate=16000, width=2, channels=1).event()
+    )
+    await handler.handle_event(AudioStop().event())
+
+    assert transcriber.modes == ["clean"]
+
+
+async def test_clean_transcripts_can_be_disabled():
+    transcriber = FakeTranscriber()
+    handler = CapturingHandler(transcriber, transcript_mode="verbatim")
+    audio = b"\x00\x00" * 160
+
+    await handler.handle_event(AudioStart(rate=16000, width=2, channels=1).event())
+    await handler.handle_event(
+        AudioChunk(audio=audio, rate=16000, width=2, channels=1).event()
+    )
+    await handler.handle_event(AudioStop().event())
+
+    assert transcriber.modes == ["verbatim"]

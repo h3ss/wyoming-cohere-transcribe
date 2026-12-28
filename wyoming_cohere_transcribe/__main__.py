@@ -10,6 +10,7 @@ from wyoming.server import AsyncServer
 
 from . import __version__
 from .handler import CohereEventHandler
+from .device import AUTO_DEVICE
 from .languages import AUTO_LANGUAGE, SUPPORTED_LANGUAGES
 from .transcriber import DEFAULT_MODEL_ID, CohereTranscriber
 
@@ -38,14 +39,22 @@ def get_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--device",
-        default="cpu",
-        help="Torch device: cpu, cuda, cuda:N, or mps (default: %(default)s)",
+        default=AUTO_DEVICE,
+        help="Device: auto, cpu, cuda, cuda:N, rocm, vulkan, or mps (default: %(default)s)",
     )
     parser.add_argument("--cache-dir", help="Hugging Face model cache directory")
     parser.add_argument(
         "--local-files-only",
-        action="store_true",
-        help="Disable model downloads and require a populated cache",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Require a complete local model cache; defaults to automatic cache detection",
+    )
+    parser.add_argument(
+        "--no-clean-transcript",
+        dest="clean_transcript",
+        action="store_false",
+        default=True,
+        help="Disable clean transcripts and keep filler words and repetitions",
     )
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
     return parser
@@ -103,6 +112,7 @@ async def main(argv=None) -> None:
             transcriber,
             default_language=args.language,
             info=build_info(),
+            transcript_mode="clean" if args.clean_transcript else "verbatim",
         )
     )
 

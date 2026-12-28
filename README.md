@@ -6,10 +6,12 @@ A local [Wyoming](https://github.com/OHF-Voice/wyoming) speech-to-text service u
 
 - Wyoming TCP or stdio transport
 - 16 kHz, 16-bit mono conversion for incoming Wyoming audio
-- Automatic language detection by default
-- A configurable default language and per-request language overrides
-- CPU and NVIDIA CUDA devices
-- Optional local-only model loading after the initial cache download
+- Automatic language detection by default, with per-request overrides
+- Automatic device selection: CUDA/ROCm, Vulkan, MPS, then CPU
+- Clean transcripts by default, with an optional verbatim mode
+- Automatic reuse of a complete Hugging Face cache without redownloading
+- Optional Vulkan backend through `torchvulkan`
+- Docker and Home Assistant OS app definitions
 - A small Wyoming client for end-to-end WAV tests
 
 Cohere Transcribe 2 Nano supports Arabic, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese, and Chinese (Mandarin). Region-qualified client languages such as `en-US` and `zh_CN` are normalized to the model's base language codes. Unsupported languages fall back to automatic detection.
@@ -23,36 +25,47 @@ uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -e '.[dev]'
 ```
 
-The first model load downloads the open weights from Hugging Face. To prevent any subsequent download, start with `--local-files-only` after the cache is populated.
+For Vulkan support, install the optional extra (requires PyTorch 2.16):
+
+```sh
+uv pip install --python .venv/bin/python -e '.[vulkan]'
+```
+
+ROCm support uses a ROCm build of PyTorch. On systems with a ROCm PyTorch installation, automatic detection selects `rocm`; the transcriber maps it to PyTorch's CUDA device API.
 
 ## Run
 
-Automatic language detection on TCP port 10300:
+Automatic device and language detection on TCP port 10300:
+
+```sh
+.venv/bin/wyoming-cohere-transcribe \
+  --uri tcp://0.0.0.0:10300
+```
+
+Use a fixed language and disable clean transcripts:
 
 ```sh
 .venv/bin/wyoming-cohere-transcribe \
   --uri tcp://0.0.0.0:10300 \
-  --language auto
+  --language en \
+  --no-clean-transcript
 ```
 
-Use a fixed language:
+Select a specific backend explicitly:
 
 ```sh
-.venv/bin/wyoming-cohere-transcribe \
-  --uri tcp://0.0.0.0:10300 \
-  --language en
+.venv/bin/wyoming-cohere-transcribe --device cuda
+.venv/bin/wyoming-cohere-transcribe --device rocm
+.venv/bin/wyoming-cohere-transcribe --device vulkan
 ```
 
-Use an NVIDIA GPU:
+A Wyoming client's `Transcribe` event overrides the configured default language for that request, including `auto`.
 
-```sh
-.venv/bin/wyoming-cohere-transcribe \
-  --uri tcp://0.0.0.0:10300 \
-  --device cuda \
-  --language auto
-```
+### Model cache
 
-A Wyoming client's `Transcribe` event overrides the configured default for that request, including `auto`.
+On the first start, the service downloads the model into the standard Hugging Face cache (`~/.cache/huggingface` by default). On subsequent starts it checks for a complete local snapshot and loads it with `local_files_only=True`, so no network request or redownload is needed.
+
+Use `--cache-dir` to choose another cache location. `--local-files-only` forces a cache-only load; `--no-local-files-only` forces a normal download-enabled load. Docker and HAOS configurations mount persistent cache volumes.
 
 ## Test
 
@@ -76,6 +89,58 @@ The project was end-to-end tested with these public FLEURS clips:
 - [English](https://huggingface.co/datasets/hf-internal-testing/dummy-audio-samples/resolve/main/fleurs_en_us_test_0346.wav), expecting text containing “Their thermal behavior”.
 - [Spanish](https://huggingface.co/datasets/hf-internal-testing/dummy-audio-samples/resolve/main/fleur_es_sample.wav), expecting text containing “Esto parece tener sentido”.
 
+## Docker
+
+Build the image:
+
+```sh
+docker build -t wyoming-cohere-transcribe .
+```
+
+Run on CPU with a persistent model cache:
+
+```sh
+docker run --rm -p 10300:10300 \
+  -v wyoming-cohere-cache:/root/.cache/huggingface \
+  wyoming-cohere-transcribe
+```
+
+Run with CUDA acceleration (requires the NVIDIA Container Toolkit on the host):
+
+```sh
+docker run --rm --gpus all -p 10300:10300 \
+  -v wyoming-cohere-cache:/root/.cache/huggingface \
+  wyoming-cohere-transcribe --device auto
+```
+
+The image default is `--device auto`; CUDA is selected first when available. To force a specific device, append `--device cpu`, `--device cuda`, `--device rocm`, or `--device vulkan`.
+
+## Home Assistant OS app
+
+The `haos/` folder contains an app definition and `repository.yaml` makes this repository usable as a Home Assistant app repository.
+
+1. Push the repository to GitHub.
+2. In Home Assistant, open **Settings → Apps → Install app → Repositories**.
+3. Add `https://github.com/h3ss/wyoming-cohere-transcribe`.
+4. Install **Wyoming Cohere Transcribe** and start it.
+
+The app exposes Wyoming port `10300`, provides language/device/clean-transcript options, and stores its model cache in persistent `/data/huggingface`. Its `full_access: true` setting enables GPU passthrough on HAOS installations with protection mode off; without GPU access it falls back to CPU. The HAOS image clones the current GitHub source during its build, so push changes before installing or updating.
+
+See `haos/README.md` and `haos/DOCS.md` for more details. The HAOS app has not been tested on a live HAOS installation.
+
+## PyPI preparation
+
+The project is prepared for PyPI publication with package metadata, project URLs, classifiers, and a console entry point. The name `wyoming-cohere-transcribe` was available when this version was prepared; it has **not** been published.
+
+Build distributions and upload them when you are ready:
+
+```sh
+uv build
+uv tool run twine upload dist/*
+```
+
+You will need a PyPI account and an API token or other Twine credentials.
+
 ## Model and code licenses
 
-The code is MIT licensed. Cohere Transcribe 2 Nano is Apache 2.0 licensed.
+The code is MIT licensed. Cohere Transcribe 2 Nano is Apache 2.0 licensed. The optional `torchvulkan` backend is MIT licensed.

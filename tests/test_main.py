@@ -9,8 +9,15 @@ def test_parser_defaults_to_local_auto_language_tcp_service():
 
     assert args.uri == "tcp://0.0.0.0:10300"
     assert args.language == "auto"
-    assert args.device == "cpu"
-    assert args.local_files_only is False
+    assert args.device == "auto"
+    assert args.local_files_only is None
+    assert args.clean_transcript is True
+
+
+def test_parser_can_disable_clean_transcripts():
+    args = get_parser().parse_args(["--no-clean-transcript"])
+
+    assert args.clean_transcript is False
 
 
 def test_service_info_advertises_cohere_model_and_languages():
@@ -50,7 +57,8 @@ async def test_main_loads_model_and_starts_wyoming_server(monkeypatch):
     await main_module.main([])
 
     assert created["model_id"] == DEFAULT_MODEL_ID
-    assert created["device"] == "cpu"
-    assert created["local_files_only"] is False
+    assert created["device"] == "auto"
+    assert created["local_files_only"] is None
     assert started["uri"] == "tcp://0.0.0.0:10300"
     assert started["handler"].keywords["default_language"] == "auto"
+    assert started["handler"].keywords["transcript_mode"] == "clean"

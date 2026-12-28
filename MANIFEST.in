@@ -1,0 +1,3 @@
+include Dockerfile .dockerignore repository.yaml
+recursive-include haos *
+recursive-include scripts *.py

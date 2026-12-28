@@ -24,11 +24,13 @@ class CohereEventHandler(AsyncEventHandler):
         *args,
         default_language: Optional[str] = AUTO_LANGUAGE,
         info: Optional[Info] = None,
+        transcript_mode: str = "clean",
         **kwargs,
     ) -> None:
         super().__init__(*args, **kwargs)
         self._transcriber = transcriber
         self._default_language = default_language
+        self._transcript_mode = transcript_mode
         self._info_event = (info or Info()).event()
         self._audio_converter = AudioChunkConverter(rate=16000, width=2, channels=1)
         self._requested_language: Optional[str] = None
@@ -78,7 +80,10 @@ class CohereEventHandler(AsyncEventHandler):
         )
         language = normalize_language(requested_language)
         text = await asyncio.to_thread(
-            self._transcriber.transcribe, bytes(self._audio), language
+            self._transcriber.transcribe,
+            bytes(self._audio),
+            language,
+            self._transcript_mode,
         )
         _LOGGER.info("Transcript: %s", text)
         await self.write_event(Transcript(text=text).event())

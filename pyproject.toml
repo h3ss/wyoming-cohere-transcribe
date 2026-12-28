@@ -1,9 +1,19 @@
 [project]
 name = "wyoming-cohere-transcribe"
-version = "0.1.0"
+version = "0.2.0"
 description = "Wyoming speech-to-text service using Cohere Transcribe 2 Nano"
+readme = "README.md"
+authors = [{name = "John Hess"}]
+keywords = ["wyoming", "speech-to-text", "cohere", "home-assistant"]
 requires-python = ">=3.11"
-license = {text = "MIT"}
+license = "MIT"
+classifiers = [
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
 dependencies = [
     "wyoming>=1.10.2,<2",
     "transformers[torch,audio]>=5.27.0,<6",
@@ -13,8 +23,13 @@ dependencies = [
 [project.scripts]
 wyoming-cohere-transcribe = "wyoming_cohere_transcribe.__main__:run"
 
+[project.urls]
+Homepage = "https://github.com/h3ss/wyoming-cohere-transcribe"
+Repository = "https://github.com/h3ss/wyoming-cohere-transcribe"
+Issues = "https://github.com/h3ss/wyoming-cohere-transcribe/issues"
+
 [build-system]
-requires = ["setuptools>=42", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -29,7 +44,11 @@ filterwarnings = [
 ]
 
 [project.optional-dependencies]
+vulkan = [
+    "torchvulkan>=0.3.3,<0.4",
+]
 dev = [
+    "build>=1.2",
     "pytest>=8",
     "pytest-asyncio>=0.23",
 ]

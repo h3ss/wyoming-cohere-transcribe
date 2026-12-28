@@ -1,0 +1,29 @@
+name: "Wyoming Cohere Transcribe"
+version: "0.2.0"
+slug: "wyoming_cohere_transcribe"
+description: "Local speech-to-text using Cohere Transcribe 2 Nano"
+url: "https://github.com/h3ss/wyoming-cohere-transcribe"
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: services
+boot: auto
+full_access: true
+ports:
+  "10300/tcp": 10300
+ports_description:
+  "10300/tcp": "Wyoming speech-to-text"
+options:
+  language: "auto"
+  device: "auto"
+  clean_transcript: true
+schema:
+  language: str
+  device: str
+  clean_transcript: bool
+map:
+  - type: data
+    path: /data
+environment:
+  HF_HOME: /data/huggingface
