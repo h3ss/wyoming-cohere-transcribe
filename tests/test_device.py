@@ -1,5 +1,9 @@
 import wyoming_cohere_transcribe.device as device_module
-from wyoming_cohere_transcribe.device import detect_device, resolve_device
+from wyoming_cohere_transcribe.device import (
+    detect_device,
+    resolve_device,
+    resolve_device_backend,
+)
 
 
 def _set_backends(monkeypatch, cuda=False, hip=None, vulkan=False, mps=False):
@@ -45,3 +49,9 @@ def test_rocm_resolution_uses_pytorch_cuda_api(monkeypatch):
     _set_backends(monkeypatch, cuda=True, hip="7.0")
 
     assert resolve_device("rocm") == "cuda"
+
+
+def test_auto_resolution_preserves_rocm_backend(monkeypatch):
+    _set_backends(monkeypatch, cuda=True, hip="7.0")
+
+    assert resolve_device_backend("auto") == ("rocm", "cuda")

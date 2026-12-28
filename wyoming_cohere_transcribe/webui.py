@@ -26,6 +26,7 @@ class WebUI:
         port: int = 8080,
         ha_auth: bool = False,
         supervisor_ip: str = "172.30.32.2",
+        device: str = "unknown",
     ) -> None:
         if not 0 <= port <= 65535:
             raise ValueError("web UI port must be between 0 and 65535")
@@ -35,6 +36,7 @@ class WebUI:
         self.port = port
         self.ha_auth = ha_auth
         self.supervisor_ip = supervisor_ip
+        self.device = device
         self._server = None
         self._thread = None
         self._index_bytes = (
@@ -83,6 +85,7 @@ class WebUI:
         index_bytes = self._index_bytes
         ha_auth = self.ha_auth
         supervisor_ip = self.supervisor_ip
+        device = self.device
 
         class DashboardHandler(BaseHTTPRequestHandler):
             server_version = "CohereTranscribeDashboard/1.0"
@@ -95,7 +98,9 @@ class WebUI:
                 if path in ("/", "/index.html"):
                     self._send_bytes(index_bytes, "text/html; charset=utf-8")
                 elif path == "/api/state":
-                    self._send_json(history.snapshot())
+                    state = history.snapshot()
+                    state["device"] = device
+                    self._send_json(state)
                 elif path == "/api/health":
                     self._send_json({"status": "ok"})
                 elif path.startswith("/api/audio/"):

@@ -20,27 +20,27 @@
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
         color-scheme: dark;
-        --bg: #111816;
-        --surface: #19221f;
-        --surface-alt: #24302b;
-        --ink: #e7efea;
-        --muted: #9fb0a8;
-        --border: #35463e;
-        --accent: #5eead4;
-        --accent-ink: #102522;
+        --bg: #0b0d10;
+        --surface: #15181d;
+        --surface-alt: #20242b;
+        --ink: #edf0f2;
+        --muted: #a0a8b2;
+        --border: #303641;
+        --accent: #7dd3fc;
+        --accent-ink: #082f49;
         --danger: #fda4af;
       }
     }
     :root[data-theme="dark"] {
       color-scheme: dark;
-      --bg: #111816;
-      --surface: #19221f;
-      --surface-alt: #24302b;
-      --ink: #e7efea;
-      --muted: #9fb0a8;
-      --border: #35463e;
-      --accent: #5eead4;
-      --accent-ink: #102522;
+      --bg: #0b0d10;
+      --surface: #15181d;
+      --surface-alt: #20242b;
+      --ink: #edf0f2;
+      --muted: #a0a8b2;
+      --border: #303641;
+      --accent: #7dd3fc;
+      --accent-ink: #082f49;
       --danger: #fda4af;
     }
     * { box-sizing: border-box; }
@@ -84,6 +84,25 @@
       cursor: pointer;
     }
     button:hover { border-color: var(--accent); }
+    button.icon-button {
+      width: 40px;
+      padding: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button.icon-button svg { width: 18px; height: 18px; }
+    button.icon-button[aria-pressed="true"] {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .device-status {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      font: 700 .75rem ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
     .connection {
       display: inline-flex;
       align-items: center;
@@ -173,9 +192,15 @@
       <h1>Cohere Transcribe</h1>
     </div>
     <div class="controls">
+      <span id="inference-device" class="device-status">Device: —</span>
       <span id="connection" class="connection" data-state="offline">Connecting</span>
-      <button id="theme-toggle" type="button">Switch theme</button>
-      <button id="theme-system" type="button">Use system theme</button>
+      <button id="theme-auto" class="icon-button" type="button" aria-label="Automatic theme" aria-pressed="true" title="Automatic theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/></svg>
+      </button>
+      <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch to light theme" title="Switch to light theme">
+        <svg id="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/></svg>
+        <svg id="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      </button>
     </div>
   </header>
   <main>
@@ -203,30 +228,49 @@
   <script>
     const root = document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const autoButton = document.getElementById("theme-auto");
+    const themeButton = document.getElementById("theme-toggle");
+    const sunIcon = document.getElementById("theme-sun");
+    const moonIcon = document.getElementById("theme-moon");
     let savedTheme = null;
     try { savedTheme = localStorage.getItem("cohere-theme"); } catch (error) {}
-    if (savedTheme === "light" || savedTheme === "dark") root.dataset.theme = savedTheme;
+    let themeAuto = savedTheme !== "light" && savedTheme !== "dark";
+    if (!themeAuto) root.dataset.theme = savedTheme;
 
     function effectiveTheme() {
       return root.dataset.theme || (media.matches ? "dark" : "light");
     }
     function updateThemeControls() {
       const next = effectiveTheme() === "dark" ? "light" : "dark";
-      document.getElementById("theme-toggle").textContent = `Use ${next} theme`;
+      autoButton.setAttribute("aria-pressed", String(themeAuto));
+      autoButton.setAttribute("aria-label", themeAuto ? "Automatic theme on" : "Automatic theme off");
+      autoButton.title = themeAuto ? "Automatic theme on" : "Automatic theme off";
+      themeButton.hidden = themeAuto;
+      themeButton.setAttribute("aria-label", `Switch to ${next} theme`);
+      themeButton.title = `Switch to ${next} theme`;
+      sunIcon.toggleAttribute("hidden", next !== "light");
+      moonIcon.toggleAttribute("hidden", next !== "dark");
     }
-    document.getElementById("theme-toggle").addEventListener("click", () => {
+    autoButton.addEventListener("click", () => {
+      themeAuto = !themeAuto;
+      if (themeAuto) {
+        delete root.dataset.theme;
+        try { localStorage.removeItem("cohere-theme"); } catch (error) {}
+      } else {
+        const theme = effectiveTheme();
+        root.dataset.theme = theme;
+        try { localStorage.setItem("cohere-theme", theme); } catch (error) {}
+      }
+      updateThemeControls();
+    });
+    themeButton.addEventListener("click", () => {
       const theme = effectiveTheme() === "dark" ? "light" : "dark";
       root.dataset.theme = theme;
       try { localStorage.setItem("cohere-theme", theme); } catch (error) {}
       updateThemeControls();
     });
-    document.getElementById("theme-system").addEventListener("click", () => {
-      delete root.dataset.theme;
-      try { localStorage.removeItem("cohere-theme"); } catch (error) {}
-      updateThemeControls();
-    });
     media.addEventListener("change", () => {
-      if (!root.dataset.theme) updateThemeControls();
+      if (themeAuto) updateThemeControls();
     });
     updateThemeControls();
 
@@ -254,6 +298,7 @@
       setText("mean-rtf", format(stats.mean_rtf));
       setText("mean-throughput", stats.mean_throughput === null ? "—" : `${format(stats.mean_throughput)}×`);
       setText("detection-count", stats.count);
+      setText("inference-device", `Device: ${data.device || "unknown"}`);
       setText("window-label", `Last ${data.limit}`);
       setText("log-count", `${data.detections.length} / ${data.limit}`);
     }

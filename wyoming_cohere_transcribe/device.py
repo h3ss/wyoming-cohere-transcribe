@@ -47,20 +47,28 @@ def detect_device() -> str:
     return "cpu"
 
 
-def resolve_device(device: str) -> str:
-    """Resolve ``auto`` and backend aliases to a torch device string."""
+def resolve_device_backend(device: str) -> tuple[str, str]:
+    """Return the display backend and the PyTorch device string.
+
+    ROCm PyTorch exposes GPUs through the CUDA API, so the backend name is
+    preserved separately from the device string used to allocate tensors.
+    """
     if device == AUTO_DEVICE:
-        return detect_device()
+        device = detect_device()
 
     if device == "rocm":
         if not _cuda_available() or not getattr(torch.version, "hip", None):
             raise RuntimeError("ROCm was requested but is not available")
-        # PyTorch's ROCm build uses the CUDA device API.
-        return "cuda"
+        return "rocm", "cuda"
 
     if device == "vulkan" and not _vulkan_available():
         raise RuntimeError(
             "Vulkan was requested but torchvulkan or a usable Vulkan GPU is unavailable"
         )
 
-    return device
+    return device, device
+
+
+def resolve_device(device: str) -> str:
+    """Resolve ``auto`` and backend aliases to a torch device string."""
+    return resolve_device_backend(device)[1]

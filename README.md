@@ -115,7 +115,7 @@ With the dashboard, enable it and choose a port and database path:
   --db-path ~/.cache/wyoming-cohere-transcribe/history.db
 ```
 
-Open `http://<host>:8081`. The dashboard polls `api/state` once per second and updates the stats and detection log live. All browser URLs are relative, so the same page works at a direct URL and beneath HA ingress. It uses the operating system's light/dark preference by default; the buttons in the header switch themes manually or return to the system preference.
+Open `http://<host>:8081`. The dashboard polls `api/state` once per second and updates the stats and detection log live. All browser URLs are relative, so the same page works at a direct URL and beneath HA ingress. The header uses icon buttons: one toggles automatic OS theme mode, and the other switches manually between light and dark when automatic mode is off. Dark mode uses a neutral near-black and dark-grey palette. A device badge shows the resolved inference backend, such as CPU, CUDA, ROCm, Vulkan, or MPS.
 
 RTF (real-time factor) is inference time divided by audio duration, so lower is faster. The stats and log cover the most recent N detections, newest first. Each entry includes its transcript and a post-transcription WAV player. Audio is written as 16 kHz mono WAV only after the transcript has been delivered to Wyoming; it is not converted on the input path. When an entry leaves the history window, its database row and WAV file are removed.
 

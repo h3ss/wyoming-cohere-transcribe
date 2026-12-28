@@ -12,7 +12,7 @@ from wyoming_cohere_transcribe.webui import WebUI
 def test_web_ui_serves_dashboard_state_and_audio(tmp_path):
     store = WavAudioStore(tmp_path)
     history = DetectionHistory(20)
-    ui = WebUI(history, store, host="127.0.0.1", port=0)
+    ui = WebUI(history, store, host="127.0.0.1", port=0, device="cuda")
     ui.start()
     try:
         with urllib.request.urlopen(ui.url) as response:
@@ -20,6 +20,9 @@ def test_web_ui_serves_dashboard_state_and_audio(tmp_path):
             body = response.read()
             assert b"Cohere Transcribe" in body
             assert b'relativeUrl("api/state"' in body
+            assert b'id="theme-auto"' in body
+            assert b'id="inference-device"' in body
+            assert b"--bg: #0b0d10" in body
 
         history.add(
             record_id="abc123",
@@ -31,6 +34,7 @@ def test_web_ui_serves_dashboard_state_and_audio(tmp_path):
         with urllib.request.urlopen(f"{ui.url}/api/state") as response:
             state = json.load(response)
         assert state["detections"][0]["transcript"] == "hello"
+        assert state["device"] == "cuda"
         assert state["detections"][0]["audio_url"] == "api/audio/abc123.wav"
 
         with urllib.request.urlopen(f"{ui.url}/api/audio/abc123.wav") as response:

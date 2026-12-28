@@ -216,6 +216,7 @@ async def main(argv=None) -> None:
             port=args.web_ui_port,
             ha_auth=args.ha_auth,
             supervisor_ip=args.ha_supervisor_ip,
+            device=getattr(transcriber, "device", args.device),
         )
         if args.web_ui
         else None
