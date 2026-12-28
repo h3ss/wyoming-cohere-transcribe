@@ -1,0 +1,35 @@
+[project]
+name = "wyoming-cohere-transcribe"
+version = "0.1.0"
+description = "Wyoming speech-to-text service using Cohere Transcribe 2 Nano"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "wyoming>=1.10.2,<2",
+    "transformers[torch,audio]>=5.27.0,<6",
+    "numpy>=1.26,<3",
+]
+
+[project.scripts]
+wyoming-cohere-transcribe = "wyoming_cohere_transcribe.__main__:run"
+
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["wyoming_cohere_transcribe"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = [
+    "ignore:'audioop' is deprecated and slated for removal in Python 3.13:DeprecationWarning",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+]
