@@ -1,27 +1,53 @@
-# Wyoming Cohere Transcribe app documentation
+# Wyoming Cohere Transcribe
 
-The app runs a local Wyoming speech-to-text service using Cohere Transcribe 2 Nano. It does not require a hosted transcription API after the initial model download.
+## What it does
 
-## Options
+Wyoming Cohere Transcribe provides local speech-to-text for Home Assistant using Cohere Transcribe 2. Audio is transcribed through Wyoming without a hosted transcription API after the initial model download.
 
-- **model**: `nano` (450M, default) or `full` (2B).
-- **language**: default language code or `auto`.
-- **device**: `auto`, `cpu`, `cuda`, `rocm`, `vulkan`, or `mps`.
-- **clean_transcript**: remove filler words and repetitions; disable to keep verbatim output.
-- **history_limit**: number of detections retained for stats and the log (default `20`).
+The app includes a live dashboard with detection speed statistics, recent transcripts, audio playback, and the active inference device.
 
-## Web dashboard and HA ingress
+## Install and start
 
-The app always enables the dashboard and uses HA ingress on fixed port `8080`. After installation, the app page provides an **Open Web UI** button and the **Show in sidebar** option. HA authentication is enabled automatically; the dashboard accepts requests only from the Home Assistant Supervisor. Standalone installations can use `--no-ha-auth` for authentication-free access and can choose a different port with `--web-ui-port`.
+1. In Home Assistant, open **Settings → Apps → Install app → Repositories**.
+2. Add `https://github.com/h3ss/wyoming-cohere-transcribe`.
+3. Install **Wyoming Cohere Transcribe** and start it.
 
-## Persistent history
+The first start downloads the selected model. Model files, detection history, and audio are kept in the app's persistent data directory.
 
-The SQLite database is stored at `/data/history.db` and contains the detection and stats tables. WAV audio is stored at `/data/audio`. Both survive app restarts. Missing databases are created automatically; deleted databases are recreated on the next operation; corrupted databases are backed up with a `.corrupted-<timestamp>` suffix and replaced with a fresh database.
+## Use the app
 
-## Cache persistence
+- Open **Open Web UI** on the app page, or select **Cohere Transcribe** in the sidebar.
+- Point a Wyoming client to `tcp://<HA-IP>:10300` and send audio.
+- Use the dashboard to review detection speed, recent transcripts, stored audio, and the inference device.
 
-The app maps its private data directory to `/data` and sets `HF_HOME=/data/huggingface`. The Hugging Face cache therefore survives container restarts and app updates.
+Restart the app after changing its configuration options.
+
+## Configuration
+
+| Option | Description | Example |
+| --- | --- | --- |
+| `model` | Model size: `nano` (default) or `full` | `nano` |
+| `language` | Default language code or `auto` for detection | `auto` |
+| `device` | Inference backend: `auto`, `cpu`, `cuda`, `rocm`, `vulkan`, or `mps` | `auto` |
+| `clean_transcript` | Remove filler words and repetitions; disable for verbatim output | `true` |
+| `history_limit` | Number of detections retained for stats and the log | `20` |
+
+## Dashboard and authentication
+
+The dashboard is always enabled and uses Home Assistant ingress. **Open Web UI** and **Show in sidebar** are available after installation. HA authentication is enabled automatically; no separate dashboard login is required.
+
+## Storage and recovery
+
+The app stores its SQLite history database at `/data/history.db`, WAV audio at `/data/audio`, and the model cache at `/data/huggingface`. These files persist across app restarts and updates.
+
+A missing database is created automatically. A deleted database is recreated on the next operation, and a corrupted database is backed up before a fresh database is created.
 
 ## GPU access
 
-The app requests full device access for CUDA/ROCm/Vulkan passthrough. HAOS must have protection mode off for full device access. If no supported GPU is visible, the service uses CPU.
+The app requests full device access for CUDA, ROCm, and Vulkan passthrough. Home Assistant OS protection mode must be off for GPU access. If no supported GPU is visible, the service automatically uses CPU.
+
+## Support and license
+
+Report issues at https://github.com/h3ss/wyoming-cohere-transcribe/issues.
+
+The app is licensed under the MIT License.

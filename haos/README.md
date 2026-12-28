@@ -1,16 +1,13 @@
-# Wyoming Cohere Transcribe for Home Assistant OS
+# Wyoming Cohere Transcribe
 
-This folder defines a Home Assistant app. The repository also contains `repository.yaml`, so Home Assistant can discover it when you add the repository URL.
+Local speech-to-text for Home Assistant using Cohere Transcribe 2.
 
-## Install
+Transcribe audio through Wyoming without a hosted transcription API. The app includes a live dashboard for detection speed, recent transcripts, audio playback, and the active inference device.
 
-1. Push the repository to GitHub.
-2. In Home Assistant, open **Settings → Apps → Install app → Repositories**.
-3. Add `https://github.com/h3ss/wyoming-cohere-transcribe`.
-4. Install **Wyoming Cohere Transcribe** and start it.
+Choose nano or full models, languages, and CPU, CUDA, ROCm, Vulkan, or MPS devices from the app configuration.
 
-The app uses HA ingress on port `8080`, so the app page includes an **Open Web UI** button and the **Show in sidebar** option. HA authentication is enabled automatically; only the Home Assistant Supervisor can access the dashboard. Its options include model size (`nano` or `full`), language, device, clean transcripts, and history size. The model cache, SQLite history database, and post-detection WAV files are stored in the app's persistent `/data` directory.
+## After installation
 
-`full_access: true` is used so CUDA devices can be passed through on HAOS installations with protection mode off. Without GPU access, automatic detection falls back to CPU.
+Start the app, then open **Open Web UI** or **Cohere Transcribe** in the sidebar. Point your Wyoming client to `tcp://<HA-IP>:10300` to send audio.
 
-The HAOS image clones the current GitHub source during its build. Push changes before installing or updating the app.
+The first start downloads the selected model. Model files, detection history, and audio are stored in the app's persistent data directory.
