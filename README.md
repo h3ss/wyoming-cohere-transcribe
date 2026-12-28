@@ -141,6 +141,18 @@ uv tool run twine upload dist/*
 
 You will need a PyPI account and an API token or other Twine credentials.
 
+## CI and GitHub releases
+
+The **CI** workflow runs on pushes to `main` and pull requests. It installs the package, runs the tests, builds both distributions, and checks them with Twine.
+
+The **Release** workflow runs when a GitHub release is published. It runs the tests, builds and checks the distributions, and uploads them to PyPI using the repository's `PYPI_API_KEY` secret. It can also be started manually with **Actions → Release → Run workflow**; existing PyPI files are skipped.
+
+Before creating a release, bump the version in both `pyproject.toml` and `wyoming_cohere_transcribe/__init__.py`, commit and push those changes, then create the GitHub release:
+
+```sh
+gh release create v0.3.0 --generate-notes
+```
+
 ## Model and code licenses
 
 The code is MIT licensed. Cohere Transcribe 2 Nano is Apache 2.0 licensed. The optional `torchvulkan` backend is MIT licensed.
