@@ -15,7 +15,7 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-    "wyoming>=1.10.2,<2",
+    "wyoming[zeroconf]>=1.10.2,<2",
     "transformers[torch,audio]>=5.27.0,<6",
     "numpy>=1.26,<3",
 ]

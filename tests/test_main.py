@@ -1,3 +1,8 @@
+import asyncio
+import socket
+
+import pytest
+
 import wyoming_cohere_transcribe.__main__ as main_module
 from wyoming_cohere_transcribe.__main__ import build_info, get_parser
 from wyoming_cohere_transcribe.languages import SUPPORTED_LANGUAGES
@@ -24,6 +29,9 @@ def test_parser_defaults_to_local_auto_language_tcp_service():
     assert args.device == "auto"
     assert args.local_files_only is None
     assert args.clean_transcript is True
+    assert args.zeroconf is True
+    assert args.zeroconf_name == "cohere-transcribe"
+    assert args.auto_port is False
 
 
 def test_parser_can_disable_clean_transcripts():
@@ -240,3 +248,446 @@ async def test_main_passes_inference_device_to_web_ui(monkeypatch, tmp_path):
     )
 
     assert web_ui_kwargs["device"] == "rocm"
+
+
+def test_zeroconf_and_auto_port_environment_and_cli_overrides(monkeypatch):
+    monkeypatch.setenv("WYOMING_ZEROCONF", "false")
+    monkeypatch.setenv("WYOMING_ZEROCONF_NAME", "env-name")
+    monkeypatch.setenv("WYOMING_AUTO_PORT", "true")
+
+    env_args = get_parser().parse_args([])
+    cli_args = get_parser().parse_args(
+        ["--zeroconf", "--zeroconf-name", "cli-name", "--no-auto-port"]
+    )
+
+    assert env_args.zeroconf is False
+    assert env_args.zeroconf_name == "env-name"
+    assert env_args.auto_port is True
+    assert cli_args.zeroconf is True
+    assert cli_args.zeroconf_name == "cli-name"
+    assert cli_args.auto_port is False
+
+
+async def test_main_auto_port_uses_available_tcp_port(monkeypatch):
+    started = {}
+
+    class FakeServer:
+        host = "0.0.0.0"
+        port = 10300
+
+        async def start(self, handler):
+            pass
+
+    class FakeServerFactory:
+        @staticmethod
+        def from_uri(uri):
+            server = FakeServer()
+            started["server"] = server
+            return server
+
+    async def fake_start(server, handler, auto_port):
+        started["auto_port"] = auto_port
+        server.port = 10301
+        return object()
+
+    async def fake_serve(server, listener):
+        pass
+
+    monkeypatch.setattr(main_module, "CohereTranscriber", lambda **kwargs: object())
+    monkeypatch.setattr(main_module, "AsyncServer", FakeServerFactory)
+    monkeypatch.setattr(main_module, "start_tcp_server", fake_start)
+    monkeypatch.setattr(main_module, "serve_tcp_server", fake_serve)
+
+    await main_module.main(["--auto-port", "--no-zeroconf"])
+
+    assert started["auto_port"] is True
+    assert started["server"].port == 10301
+
+
+async def test_register_zeroconf_advertises_tcp_server(monkeypatch):
+    registered = {}
+
+    class FakeServer:
+        host = "0.0.0.0"
+        port = 10300
+
+    class FakeServiceInfo:
+        def __init__(self, service_type, name, addresses, port):
+            registered["name"] = name
+            registered["port"] = port
+
+    class FakeZeroconf:
+        def __init__(self, ip_version=None):
+            pass
+
+        async def async_register_service(self, service_info):
+            registered["registered"] = True
+
+        async def async_close(self):
+            pass
+
+    monkeypatch.setattr("zeroconf.asyncio.AsyncServiceInfo", FakeServiceInfo)
+    monkeypatch.setattr("zeroconf.asyncio.AsyncZeroconf", FakeZeroconf)
+    args = get_parser().parse_args([])
+
+    result = await main_module.register_zeroconf(args, FakeServer())
+
+    assert result is not None
+    assert registered["name"] == "cohere-transcribe._wyoming._tcp.local."
+    assert registered["port"] == 10300
+    assert registered["registered"] is True
+
+
+async def test_register_zeroconf_can_be_disabled(monkeypatch):
+    class FakeServer:
+        host = "0.0.0.0"
+        port = 10300
+
+    args = get_parser().parse_args(["--no-zeroconf"])
+
+    assert await main_module.register_zeroconf(args, FakeServer()) is None
+
+
+async def test_register_zeroconf_supports_ipv6_addresses(monkeypatch):
+    registered = {}
+
+    class FakeServiceInfo:
+        def __init__(self, service_type, name, addresses, port):
+            registered["addresses"] = addresses
+            registered["port"] = port
+
+    class FakeAsyncZeroconf:
+        def __init__(self, ip_version=None):
+            pass
+
+        async def async_register_service(self, service_info):
+            registered["registered"] = True
+
+        async def async_close(self):
+            pass
+
+    monkeypatch.setattr("zeroconf.asyncio.AsyncServiceInfo", FakeServiceInfo)
+    monkeypatch.setattr("zeroconf.asyncio.AsyncZeroconf", FakeAsyncZeroconf)
+    args = get_parser().parse_args([])
+
+    class FakeServer:
+        host = "::1"
+        port = 10300
+
+    result = await main_module.register_zeroconf(args, FakeServer())
+
+    assert result is not None
+    assert registered["registered"] is True
+    assert registered["addresses"] == [socket.inet_pton(socket.AF_INET6, "::1")]
+    assert registered["port"] == 10300
+
+
+async def test_register_zeroconf_uses_ipv6_for_wildcard_ipv6_listener(monkeypatch):
+    registered = {}
+
+    class FakeListenerSocket:
+        family = socket.AF_INET6
+
+        def getsockname(self):
+            return ("::", 10300, 0, 0)
+
+    class FakeListener:
+        sockets = [FakeListenerSocket()]
+
+    class FakeProbeSocket:
+        def __init__(self, family, socket_type):
+            self.family = family
+
+        def setblocking(self, blocking):
+            pass
+
+        def connect(self, address):
+            pass
+
+        def getsockname(self):
+            if self.family == socket.AF_INET6:
+                return ("2001:db8::10", 12345, 0, 0)
+            return ("192.0.2.10", 12345)
+
+        def close(self):
+            pass
+
+    class FakeServiceInfo:
+        def __init__(self, service_type, name, addresses, port):
+            registered["addresses"] = addresses
+            registered["port"] = port
+
+    class FakeAsyncZeroconf:
+        def __init__(self, ip_version=None):
+            registered["ip_version"] = ip_version
+
+        async def async_register_service(self, service_info):
+            registered["registered"] = True
+
+        async def async_close(self):
+            pass
+
+    monkeypatch.setattr(main_module.socket, "socket", lambda family, kind: FakeProbeSocket(family, kind))
+    monkeypatch.setattr("zeroconf.asyncio.AsyncServiceInfo", FakeServiceInfo)
+    monkeypatch.setattr("zeroconf.asyncio.AsyncZeroconf", FakeAsyncZeroconf)
+    args = get_parser().parse_args([])
+
+    class FakeServer:
+        host = "::"
+        port = 10300
+
+    result = await main_module.register_zeroconf(args, FakeServer(), FakeListener())
+
+    from zeroconf import IPVersion
+
+    assert result is not None
+    assert registered["registered"] is True
+    assert registered["addresses"] == [socket.inet_pton(socket.AF_INET6, "2001:db8::10")]
+    assert registered["port"] == 10300
+    assert registered["ip_version"] == IPVersion.V6Only
+
+
+async def test_register_zeroconf_resolves_hostname_bind_addresses(monkeypatch):
+    registered = {}
+
+    class FakeServiceInfo:
+        def __init__(self, service_type, name, addresses, port):
+            registered["addresses"] = addresses
+            registered["port"] = port
+
+    class FakeAsyncZeroconf:
+        def __init__(self, ip_version=None):
+            registered["ip_version"] = ip_version
+
+        async def async_register_service(self, service_info):
+            registered["registered"] = True
+
+        async def async_close(self):
+            pass
+
+    def fake_getaddrinfo(host, port, type):
+        assert host == "localhost"
+        assert port == 10300
+        return [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("127.0.0.1", 10300),
+            )
+        ]
+
+    monkeypatch.setattr(main_module.socket, "getaddrinfo", fake_getaddrinfo)
+    monkeypatch.setattr("zeroconf.asyncio.AsyncServiceInfo", FakeServiceInfo)
+    monkeypatch.setattr("zeroconf.asyncio.AsyncZeroconf", FakeAsyncZeroconf)
+    args = get_parser().parse_args([])
+
+    class FakeServer:
+        host = "localhost"
+        port = 10300
+
+    result = await main_module.register_zeroconf(args, FakeServer())
+
+    from zeroconf import IPVersion
+
+    assert result is not None
+    assert registered["registered"] is True
+    assert registered["addresses"] == [socket.inet_pton(socket.AF_INET, "127.0.0.1")]
+    assert registered["port"] == 10300
+    assert registered["ip_version"] == IPVersion.V4Only
+
+
+async def test_register_zeroconf_supports_mixed_listener_families(monkeypatch):
+    registered = {}
+
+    class FakeIPv4Socket:
+        family = socket.AF_INET
+
+        def getsockname(self):
+            return ("192.0.2.20", 10301)
+
+    class FakeIPv6Socket:
+        family = socket.AF_INET6
+
+        def getsockname(self):
+            return ("2001:db8::20", 10301, 0, 0)
+
+    class FakeListener:
+        sockets = [FakeIPv4Socket(), FakeIPv6Socket()]
+
+    class FakeServiceInfo:
+        def __init__(self, service_type, name, addresses, port):
+            registered["addresses"] = addresses
+            registered["port"] = port
+
+    class FakeAsyncZeroconf:
+        def __init__(self, ip_version=None):
+            registered["ip_version"] = ip_version
+
+        async def async_register_service(self, service_info):
+            registered["registered"] = True
+
+        async def async_close(self):
+            pass
+
+    monkeypatch.setattr("zeroconf.asyncio.AsyncServiceInfo", FakeServiceInfo)
+    monkeypatch.setattr("zeroconf.asyncio.AsyncZeroconf", FakeAsyncZeroconf)
+    args = get_parser().parse_args([])
+
+    class FakeServer:
+        host = "localhost"
+        port = 10300
+        _server = FakeListener()
+
+    result = await main_module.register_zeroconf(args, FakeServer())
+
+    from zeroconf import IPVersion
+
+    assert result is not None
+    assert registered["registered"] is True
+    assert registered["addresses"] == [
+        socket.inet_pton(socket.AF_INET, "192.0.2.20"),
+        socket.inet_pton(socket.AF_INET6, "2001:db8::20"),
+    ]
+    assert registered["port"] == 10301
+    assert registered["ip_version"] == IPVersion.All
+
+
+async def test_main_closes_zeroconf_advertisement(monkeypatch):
+    class FakeServer:
+        host = "127.0.0.1"
+        port = 10300
+
+        async def start(self, handler):
+            pass
+
+        async def run(self, handler):
+            pass
+
+    class FakeServerFactory:
+        @staticmethod
+        def from_uri(uri):
+            return FakeServer()
+
+    class FakeAdvertisement:
+        closed = False
+
+        async def async_close(self):
+            self.closed = True
+
+    advertisement = FakeAdvertisement()
+
+    async def fake_register(args, server, listener=None):
+        return advertisement
+
+    async def fake_start(server, handler, auto_port):
+        return object()
+
+    async def fake_serve(server, listener):
+        raise RuntimeError("server stopped")
+
+    monkeypatch.setattr(main_module, "CohereTranscriber", lambda **kwargs: object())
+    monkeypatch.setattr(main_module, "AsyncServer", FakeServerFactory)
+    monkeypatch.setattr(main_module, "register_zeroconf", fake_register)
+    monkeypatch.setattr(main_module, "start_tcp_server", fake_start, raising=False)
+    monkeypatch.setattr(main_module, "serve_tcp_server", fake_serve, raising=False)
+
+    with pytest.raises(RuntimeError, match="server stopped"):
+        await main_module.main(["--uri", "tcp://127.0.0.1:10300"])
+
+    assert advertisement.closed is True
+
+
+def test_zeroconf_host_falls_back_when_ipv6_probe_fails(monkeypatch):
+    def fail_socket(*args):
+        raise OSError(22, "Invalid argument")
+
+    monkeypatch.setattr(main_module.socket, "socket", fail_socket)
+    monkeypatch.setattr(
+        main_module, "_interface_host", lambda family: "2001:db8::30"
+    )
+
+    assert main_module._zeroconf_host("::", socket.AF_INET6) == "2001:db8::30"
+
+
+async def test_register_zeroconf_separates_different_bound_ports(monkeypatch):
+    registered = {"services": []}
+
+    class FakeIPv4Socket:
+        family = socket.AF_INET
+
+        def getsockname(self):
+            return ("192.0.2.20", 10301)
+
+    class FakeIPv6Socket:
+        family = socket.AF_INET6
+
+        def getsockname(self):
+            return ("2001:db8::20", 10302, 0, 0)
+
+    class FakeListener:
+        sockets = [FakeIPv4Socket(), FakeIPv6Socket()]
+
+    class FakeServiceInfo:
+        def __init__(self, service_type, name, addresses, port):
+            registered["services"].append((name, addresses, port))
+
+    class FakeAsyncZeroconf:
+        def __init__(self, ip_version=None):
+            registered["ip_version"] = ip_version
+
+        async def async_register_service(self, service_info):
+            pass
+
+        async def async_close(self):
+            pass
+
+    monkeypatch.setattr("zeroconf.asyncio.AsyncServiceInfo", FakeServiceInfo)
+    monkeypatch.setattr("zeroconf.asyncio.AsyncZeroconf", FakeAsyncZeroconf)
+    args = get_parser().parse_args([])
+
+    class FakeServer:
+        host = "localhost"
+        port = 10300
+        _server = FakeListener()
+
+    result = await main_module.register_zeroconf(args, FakeServer())
+
+    assert result is not None
+    assert [service[2] for service in registered["services"]] == [10301, 10302]
+    assert [service[0] for service in registered["services"]] == [
+        "cohere-transcribe._wyoming._tcp.local.",
+        "cohere-transcribe-2._wyoming._tcp.local.",
+    ]
+
+
+async def test_register_zeroconf_closes_advertisement_on_cancellation(monkeypatch):
+    closed = []
+
+    class FakeServiceInfo:
+        def __init__(self, *args, **kwargs):
+            pass
+
+    class FakeAsyncZeroconf:
+        def __init__(self, ip_version=None):
+            pass
+
+        async def async_register_service(self, service_info):
+            raise asyncio.CancelledError
+
+        async def async_close(self):
+            closed.append(True)
+
+    monkeypatch.setattr("zeroconf.asyncio.AsyncServiceInfo", FakeServiceInfo)
+    monkeypatch.setattr("zeroconf.asyncio.AsyncZeroconf", FakeAsyncZeroconf)
+    args = get_parser().parse_args([])
+
+    class FakeServer:
+        host = "127.0.0.1"
+        port = 10300
+
+    with pytest.raises(asyncio.CancelledError):
+        await main_module.register_zeroconf(args, FakeServer())
+
+    assert closed == [True]

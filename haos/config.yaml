@@ -10,16 +10,11 @@ init: false
 startup: services
 boot: auto
 full_access: true
+host_network: true
 ingress: true
-ingress_port: 8080
+ingress_port: 0
 panel_icon: "mdi:microphone"
 panel_title: "Cohere Transcribe"
-ports:
-  "10300/tcp": 10300
-  "8080/tcp": 8080
-ports_description:
-  "10300/tcp": "Wyoming speech-to-text"
-  "8080/tcp": "Web dashboard (HA ingress)"
 options:
   language: "auto"
   device: "auto"

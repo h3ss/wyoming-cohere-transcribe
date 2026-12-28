@@ -5,6 +5,7 @@ A local [Wyoming](https://github.com/OHF-Voice/wyoming) speech-to-text service u
 ## Features
 
 - Wyoming TCP or stdio transport
+- mDNS/Zeroconf discovery for Home Assistant, enabled by default
 - 16 kHz, 16-bit mono conversion for incoming Wyoming audio
 - Automatic language detection by default, with per-request overrides
 - Nano (450M) and full 2B model selection with `--model nano` or `--model full`
@@ -90,6 +91,18 @@ Select a specific backend explicitly:
 
 A Wyoming client's `Transcribe` event overrides the configured default language for that request, including `auto`.
 
+### Discovery and port selection
+
+Zeroconf discovery is enabled by default. Home Assistant can discover the service through its `_wyoming._tcp.local.` mDNS advertisement instead of requiring a manually entered host and port.
+
+| Setting | CLI argument | Environment variable | Default |
+| --- | --- | --- | --- |
+| Discovery | `--zeroconf` / `--no-zeroconf` | `WYOMING_ZEROCONF` | enabled |
+| Service name | `--zeroconf-name` | `WYOMING_ZEROCONF_NAME` | `cohere-transcribe` |
+| Automatic port fallback | `--auto-port` / `--no-auto-port` | `WYOMING_AUTO_PORT` | disabled |
+
+Use `--no-zeroconf` or `WYOMING_ZEROCONF=false` to disable discovery. With `--auto-port`, the service checks whether the requested TCP port is available and selects an ephemeral port if another application is using it. The selected port is logged and included in the Zeroconf advertisement. The HAOS app enables `--auto-port` automatically.
+
 ### Model cache
 
 On the first start, the service downloads the model into the standard Hugging Face cache (`~/.cache/huggingface` by default). On subsequent starts it checks for a complete local snapshot and loads it with `local_files_only=True`, so no network request or redownload is needed.
@@ -140,7 +153,7 @@ CLI arguments take precedence over environment variables. The dashboard uses onl
 
 Standalone installations use no authentication by default. For an HA app, enable HA authentication with `--ha-auth` or `WYOMING_HA_AUTH=true`. The web server then accepts requests only from the Home Assistant Supervisor at `172.30.32.2` by default; HA ingress handles the user session, so the app does not need a separate login. Use `--no-ha-auth` when running independently of HAOS, or set `--ha-supervisor-ip` if the Supervisor uses a different address.
 
-The HA app uses ingress on fixed port `8080`; standalone Docker and CLI deployments can choose another port.
+The HA app uses a Supervisor-assigned ingress port (`ingress_port: 0`), so its **Open Web UI** button and sidebar entry work with host networking. Standalone Docker and CLI deployments can choose a fixed dashboard port.
 
 #### SQLite history and recovery
 
@@ -227,7 +240,7 @@ The `haos/` folder contains an app definition and `repository.yaml` makes this r
 3. Add `https://github.com/h3ss/wyoming-cohere-transcribe`.
 4. Install **Wyoming Cohere Transcribe** and start it.
 
-The app uses HA ingress on port `8080`, providing an **Open Web UI** button and the **Show in sidebar** option. HA authentication is enabled automatically; only the Home Assistant Supervisor can access the dashboard. The app also exposes Wyoming port `10300`, provides model/language/device/clean-transcript/history options, and stores its model cache, SQLite history, and WAV audio in persistent `/data`. Its `full_access: true` setting enables GPU passthrough on HAOS installations with protection mode off; without GPU access it falls back to CPU. The HAOS image clones the current GitHub source during its build, so push changes before installing or updating.
+The app requests host networking for mDNS discovery and uses a Supervisor-assigned ingress port (`ingress_port: 0`), providing an **Open Web UI** button and the **Show in sidebar** option. HA authentication is enabled automatically; only the Home Assistant Supervisor can access the dashboard. The app starts with Wyoming port `10300` and automatically selects a free port if another app is already using it; the selected port is logged and advertised through Zeroconf. It provides model/language/device/clean-transcript/history options, and stores its model cache, SQLite history, and WAV audio in persistent `/data`. Its `full_access: true` setting enables GPU passthrough on HAOS installations with protection mode off; without GPU access it falls back to CPU. The HAOS image clones the current GitHub source during its build, so push changes before installing or updating.
 
 See `haos/README.md` and `haos/DOCS.md` for more details. The HAOS app has not been tested on a live HAOS installation.
 

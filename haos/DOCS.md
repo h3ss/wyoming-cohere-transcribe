@@ -17,7 +17,7 @@ The first start downloads the selected model. Model files, detection history, an
 ## Use the app
 
 - Open **Open Web UI** on the app page, or select **Cohere Transcribe** in the sidebar.
-- Point a Wyoming client to `tcp://<HA-IP>:10300` and send audio.
+- Discover the Wyoming service automatically through mDNS/Zeroconf, or point a Wyoming client to `tcp://<HA-IP>:10300` when that port is available.
 - Use the dashboard to review detection speed, recent transcripts, stored audio, and the inference device.
 
 Restart the app after changing its configuration options.
@@ -31,6 +31,14 @@ Restart the app after changing its configuration options.
 | `device` | Inference backend: `auto`, `cpu`, `cuda`, `rocm`, `vulkan`, or `mps` | `auto` |
 | `clean_transcript` | Remove filler words and repetitions; disable for verbatim output | `true` |
 | `history_limit` | Number of detections retained for stats and the log | `20` |
+
+## Discovery and port collisions
+
+The app requests host networking so its mDNS/Zeroconf advertisement is visible to Home Assistant. Discovery is enabled by default and can be disabled with `WYOMING_ZEROCONF=false` or the `--no-zeroconf` CLI argument. The service name can be changed with `WYOMING_ZEROCONF_NAME` or `--zeroconf-name`.
+
+The app uses host networking and a Supervisor-assigned ingress port (`ingress_port: 0`). The startup script reads that port with `bashio::app.ingress_port`, so **Open Web UI** and **Show in sidebar** continue to work without a fixed dashboard port.
+
+The Wyoming listener prefers port `10300`. If another app is already using it, `--auto-port` selects a free port instead of stopping the app. The selected port is written to the app logs and included in the Zeroconf advertisement.
 
 ## Dashboard and authentication
 
